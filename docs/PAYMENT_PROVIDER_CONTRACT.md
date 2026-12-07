@@ -38,3 +38,15 @@ A migration `20261208000100_m1_payment_lifecycle.sql` acrescenta:
 - Limites por operação, beneficiário e organização, com aprovação/segregação de funções.
 - Registo de auditoria e reconciliação diária.
 - Sem execução real até aprovação operacional e confirmação de acesso de produção.
+
+ 
+## Persistência idempotente e auditoria
+A migration `20261208000200_m1_payment_idempotency_events.sql` acrescenta:
+- função `create_payment_request`, executável apenas por `service_role`;
+- impressão digital SHA-256 dos campos imutáveis do pedido;
+- repetição da mesma chave e do mesmo conteúdo devolve a transacção existente;
+- reutilização da chave com conteúdo diferente é rejeitada;
+- validação de que a organização existe e que o beneficiário pertence à mesma organização e está activo;
+- histórico append-only de criação, mudança de estado e actualização do resultado do provedor.
+
+A função cria apenas o registo local em estado `created`. A chamada ao provedor deve ser uma etapa backend separada, com controlo de idempotência e recuperação de estados indeterminados.
