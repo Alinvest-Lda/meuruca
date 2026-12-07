@@ -228,10 +228,22 @@ begin
     if v_vehicle_org is distinct from new.organization_id then
       raise exception 'Activity vehicle belongs to another organization';
     end if;
+    if new.status in ('planned','in_progress') and not exists (
+      select 1 from public.fleet_vehicles v
+      where v.id = new.vehicle_id and v.status = 'active'
+    ) then
+      raise exception 'Only an active vehicle can have a planned or in-progress activity';
+    end if;
     if new.driver_id is not null then
       select organization_id into v_driver_org from public.fleet_drivers where id = new.driver_id;
       if v_driver_org is distinct from new.organization_id then
         raise exception 'Activity driver belongs to another organization';
+      end if;
+      if new.status in ('planned','in_progress') and not exists (
+        select 1 from public.fleet_drivers d
+        where d.id = new.driver_id and d.status = 'active'
+      ) then
+        raise exception 'Only an active driver can have a planned or in-progress activity';
       end if;
       select exists (
         select 1 from public.fleet_vehicle_assignments a
@@ -240,6 +252,7 @@ begin
           and a.driver_id = new.driver_id
           and a.started_at <= coalesce(new.started_at, now())
           and (a.ended_at is null or a.ended_at >= coalesce(new.started_at, now()))
+          and (new.status not in ('planned','in_progress') or a.status = 'active')
       ) into v_assignment_ok;
       if not v_assignment_ok then
         raise exception 'Activity driver must have an active assignment to the vehicle';
