@@ -4,8 +4,10 @@ export type PaymentStatus =
   | "expired" | "reversed" | "indeterminate";
 
 const transitions: Record<PaymentStatus, readonly PaymentStatus[]> = {
-  created: ["pending", "failed", "expired"],
+  // A timeout before a definitive provider response is ambiguous, not a failure.
+  created: ["pending", "failed", "expired", "indeterminate"],
   pending: ["succeeded", "failed", "expired", "indeterminate"],
+  // Re-query/reconciliation may resolve an ambiguous request; never blindly resubmit.
   indeterminate: ["pending", "succeeded", "failed", "reversed"],
   succeeded: ["reversed"],
   failed: [],
