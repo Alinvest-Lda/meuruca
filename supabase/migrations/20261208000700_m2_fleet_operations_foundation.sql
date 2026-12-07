@@ -110,8 +110,17 @@ create table public.fleet_financial_attributions (
   occurred_at timestamptz not null default now(),
   description text not null check (length(trim(description)) between 3 and 500),
   status text not null default 'confirmed' check (status in ('confirmed','voided')),
+  voided_at timestamptz,
+  voided_by uuid references auth.users(id),
+  void_reason text,
   created_by uuid references auth.users(id),
   created_at timestamptz not null default now(),
+  check (
+    (status = 'confirmed' and voided_at is null and voided_by is null and void_reason is null)
+    or
+    (status = 'voided' and voided_at is not null and voided_by is not null
+      and void_reason is not null and length(trim(void_reason)) between 3 and 500)
+  ),
   check ((source_type = 'payment' and payment_transaction_id is not null)
       or (source_type <> 'payment' and payment_transaction_id is null)),
   check (
@@ -133,6 +142,7 @@ create index fleet_financial_vehicle_date_idx
 create or replace function public.validate_fleet_tenant_references()
 returns trigger
 language plpgsql
+security definer
 set search_path = ''
 as $$
 declare
@@ -245,6 +255,49 @@ create trigger fleet_activity_tenant_guard
 create trigger fleet_financial_tenant_guard
   before insert or update on public.fleet_financial_attributions
   for each row execute function public.validate_fleet_tenant_references();
+
+create or replace function public.guard_fleet_financial_attribution_mutation()
+returns trigger
+language plpgsql
+set search_path = ''
+as $
+begin
+  if tg_op = 'DELETE' then
+    raise exception 'Financial attribution records cannot be deleted; void the record with a reason';
+  end if;
+
+  if new.id is distinct from old.id
+     or new.organization_id is distinct from old.organization_id
+     or new.record_type is distinct from old.record_type
+     or new.purpose_code is distinct from old.purpose_code
+     or new.source_type is distinct from old.source_type
+     or new.payment_transaction_id is distinct from old.payment_transaction_id
+     or new.vehicle_id is distinct from old.vehicle_id
+     or new.driver_id is distinct from old.driver_id
+     or new.activity_id is distinct from old.activity_id
+     or new.amount is distinct from old.amount
+     or new.currency is distinct from old.currency
+     or new.occurred_at is distinct from old.occurred_at
+     or new.description is distinct from old.description
+     or new.created_by is distinct from old.created_by
+     or new.created_at is distinct from old.created_at then
+    raise exception 'Financial attribution details are immutable; create a correcting record';
+  end if;
+
+  if old.status <> 'confirmed' or new.status <> 'voided'
+     or new.voided_at is null or new.voided_by is null
+     or new.void_reason is null or length(trim(new.void_reason)) not between 3 and 500 then
+    raise exception 'Only a confirmed attribution may be voided once with a reason';
+  end if;
+
+  return new;
+end;
+$;
+revoke all on function public.guard_fleet_financial_attribution_mutation() from public, anon, authenticated;
+
+create trigger fleet_financial_attribution_immutable
+  before update or delete on public.fleet_financial_attributions
+  for each row execute function public.guard_fleet_financial_attribution_mutation();
 
 create or replace function private.can_access_fleet_vehicle(p_organization_id uuid, p_vehicle_id uuid)
 returns boolean
