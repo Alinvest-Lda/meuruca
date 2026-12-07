@@ -2,6 +2,8 @@ import {
   assertOrganizationId,
   summarizeVehicleFinancials,
   validateDriverInput,
+  validateActivityInput,
+  validateFinancialAttributionInput,
   validateFinancialPurpose,
   validateVehicleInput,
 } from "./domain";
@@ -32,6 +34,39 @@ describe("fleet domain validation", () => {
   it("requires a valid organization UUID", () => {
     expect(() => assertOrganizationId("cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd")).not.toThrow();
     expect(() => assertOrganizationId("not-an-id")).toThrow();
+  });
+
+  it("validates activity chronology and odometer readings", () => {
+    expect(() => validateActivityInput({
+      activityType: "trip",
+      startedAt: "2026-12-01T08:00:00.000Z",
+      completedAt: "2026-12-01T09:00:00.000Z",
+      odometerStart: 12000,
+      odometerEnd: 12025,
+    })).not.toThrow();
+    expect(() => validateActivityInput({
+      activityType: "trip",
+      startedAt: "2026-12-01T09:00:00.000Z",
+      completedAt: "2026-12-01T08:00:00.000Z",
+    })).toThrow();
+    expect(() => validateActivityInput({
+      activityType: "trip", odometerStart: 12000, odometerEnd: 11900,
+    })).toThrow();
+  });
+
+  it("requires manual/payment source and amount consistency", () => {
+    expect(() => validateFinancialAttributionInput({
+      recordType: "expense", purposeCode: "fuel_expense", sourceType: "cash",
+      amount: 800, description: "Abastecimento",
+    })).not.toThrow();
+    expect(() => validateFinancialAttributionInput({
+      recordType: "income", purposeCode: "trip_income", sourceType: "payment",
+      amount: 500, description: "Receita sem referência", paymentTransactionId: null,
+    })).toThrow();
+    expect(() => validateFinancialAttributionInput({
+      recordType: "expense", purposeCode: "fuel_expense", sourceType: "manual",
+      amount: 0, description: "Combustível",
+    })).toThrow();
   });
 
   it("keeps income and expense purposes separate", () => {
