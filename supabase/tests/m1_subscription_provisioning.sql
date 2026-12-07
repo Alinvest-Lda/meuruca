@@ -6,6 +6,7 @@ do $$
 declare
   v_user_id uuid;
   v_org_id uuid;
+  v_legacy_org_id uuid;
   v_plan_trial uuid;
   v_plan_no_trial uuid;
   v_subscription public.subscriptions%rowtype;
@@ -24,6 +25,7 @@ begin
   insert into public.organizations(name, owner_user_id)
   values ('M1 provisioning no-plan ' || gen_random_uuid()::text, v_user_id)
   returning id into v_org_id;
+  v_legacy_org_id := v_org_id;
 
   if exists (select 1 from public.subscriptions where organization_id = v_org_id) then
     raise exception 'A subscription must not be invented when no default plan exists';
@@ -32,6 +34,14 @@ begin
   insert into public.subscription_plans(code, name, monthly_price, max_vehicles, is_active, is_default, trial_days)
   values ('m1-test-trial-' || gen_random_uuid()::text, 'M1 test trial', 0, 1, true, true, 7)
   returning id into v_plan_trial;
+
+  -- Backfill an organization created before the default plan was configured.
+  perform set_config('request.jwt.claim.role', 'service_role', true);
+  perform public.provision_missing_default_subscriptions(500);
+  select * into v_subscription from public.subscriptions where organization_id = v_legacy_org_id;
+  if not found or v_subscription.plan_id <> v_plan_trial or v_subscription.status <> 'trial' then
+    raise exception 'Backfill did not provision the legacy organization from the configured default plan';
+  end if;
 
   insert into public.organizations(name, owner_user_id)
   values ('M1 provisioning trial ' || gen_random_uuid()::text, v_user_id)
