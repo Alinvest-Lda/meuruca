@@ -35,8 +35,10 @@ O subcritério de pagamentos evoluiu com a persistência remota idempotente, fin
 - Edge Function `payment-provider-event`: receptor protegido por segredo próprio de gateway, sem expor a service role. É um endpoint de integração interna e ainda não um webhook directo da Vodacom; a autenticação e formato oficiais do provedor continuam por confirmar.
 - Teste SQL `supabase/tests/m1_provider_events_reconciliation.sql`: replay, payload divergente, montante/referência incompatíveis, confirmação e histórico. Preparado para base descartável, ainda não executado.
 - Edge Function `payment-reconciliation-worker`: consulta uma API adaptadora interna HTTPS, valida o valor e as referências, aplica apenas mudanças de estado confirmadas e não repete cobranças/desembolsos. Exige tokens de worker/adaptador; não está operacional até existir adaptador real validado.
-- Migration `20261208000400_m1_payment_ledger_posting.sql`: tabela de ligação pagamento-lançamento e RPC `post_confirmed_payment_to_ledger`, idempotente, limitada a pagamentos `succeeded`, contas activas da mesma organização e lançamento equilibrado. As contas de débito/crédito são fornecidas explicitamente pelo backend, sem pressupor receita/despesa.
-- Teste SQL `supabase/tests/m1_payment_ledger_posting.sql`: confirmação, lançamento de dupla entrada, repetição e prevenção de duplicação. Preparado, ainda não executado.
+- Migration `20261208000400_m1_payment_ledger_posting.sql`: tabela de ligação pagamento-lançamento e RPC `post_confirmed_payment_to_ledger`, idempotente, limitada a pagamentos `succeeded`, contas activas da mesma organização, lançamento equilibrado e finalidade contabilística obrigatória. Uma repetição com finalidade diferente é rejeitada.
+- Migration `20261208000600_m1_payment_account_mappings.sql`: mapeamento por organização e finalidade (viagens, entregas, aluguer, motorista, combustível, manutenção, seguros, licenças/impostos, portagens/estacionamento, comissão da plataforma, reembolsos e outras receitas/despesas). O trigger valida tenant, actividade e natureza das contas; owner/admin/finance gerem os mapeamentos. O RPC `post_confirmed_payment_by_purpose` selecciona o mapeamento aprovado e só lança pagamentos confirmados.
+- Testes SQL `supabase/tests/m1_payment_ledger_posting.sql` e `supabase/tests/m1_payment_account_mapping.sql`: confirmação, dupla entrada, repetição, finalidade persistida, mapeamento em falta e prevenção de cruzamento entre organizações. Preparados para base descartável; ainda não executados.
+- Migration `20261208000500_m1_subscription_gate_hardening.sql`: rejeita operação nula e organização nula/não autorizada no gate de subscrição. A execução por authenticated mantém-se intencional e protegida pela verificação de membership.
 - Máquina de estados TypeScript alinhada com o caso de resposta ambígua no início do pedido: `indeterminate` é preservado para reconciliação e nunca deve originar repetição cega.
 - Testes unitários para transições, estados terminais, MSISDN, montante e idempotência de entrada do simulador.
 - Fila SQLite local com idempotência, consultas por organização, estados, tentativas e recuperação de operações abandonadas. Reutilização de chave com organização/tipo/payload diferente é rejeitada; claim e transições condicionais.
@@ -48,20 +50,18 @@ Project ref: `felyxaphbospeubunieb`.
 - Edge Function `subscription-access` activa, versão 2, com verificação JWT.
 - 11 tabelas centrais com RLS activo.
 - Gate aplicado e privilégios verificados por catálogo SQL; falta exercício end-to-end com utilizadores reais e organizações de teste.
-- As migrations de ciclo de vida e idempotência de pagamentos estão apenas no repositório; ainda não foram aplicadas ao banco. A extensão pgcrypto está instalada no schema `extensions` e os campos usados pelo trigger de ciclo de vida foram confirmados no catálogo da base actual. A validação funcional das migrations continua pendente.
+- As migrations novas `20261208000100` a `20261208000600` (ciclo de vida, idempotência, eventos, posting contabilístico, hardening do gate e mapeamentos por finalidade) estão apenas no repositório; ainda não foram aplicadas ao banco. A extensão pgcrypto está instalada no schema `extensions` e os campos usados pelo trigger de ciclo de vida foram confirmados no catálogo da base actual. A validação funcional continua pendente.
 
 ## CI e validação
-- Commit `358b376`: `npm install`, `npm run typecheck` e `npm run build:web` aprovados.
-- Execução `47930959317` falhou no typecheck porque faltavam tipos globais Jest e ficheiros Deno de Edge Functions estavam incluídos no TypeScript Expo.
-- Correcção aplicada: adicionado `@types/jest`; tsconfig limitado a `app/` e `src/`, excluindo funções Deno e testes SQL.
-- A execução `47935604343` foi iniciada para o commit `9dfdd69`, mas ainda não disponibilizou jobs concluídos no momento desta actualização. As execuções anteriores foram canceladas durante `npm install`; typecheck, testes e build continuam sem evidência verde no HEAD actual. O workflow executa typecheck → testes unitários → build Web. Não considerar os testes aprovados até execução concluída.
-- O CI mais recente observado (`47936557464`, commit `e988668`) continuava em `npm install`; ainda não há evidência de typecheck/testes/build aprovados no HEAD actual. O CI reportou 40 vulnerabilidades transitivas (34 moderate e 6 high). Analisar antes de actualizar dependências; não executar `npm audit fix --force` sem revisão de compatibilidade.
+- O workflow `Meuruca CI` executa `npm install`, `npm run typecheck`, `npm test -- --runInBand` e `npm run build:web`.
+- Execução `47939072432`, commit `7d5ed011`: todas as etapas concluídas com sucesso, incluindo typecheck, Jest e build Web. Esta execução validou a correcção do limite de confiança service-role, mas antecede as alterações seguintes de subscrição e mapeamento contabilístico.
+- A execução CI do HEAD mais recente deve ser confirmada antes de declarar estas novas alterações aprovadas. Os testes SQL continuam fora do workflow Node e não foram executados.
+- O CI reportou 40 vulnerabilidades transitivas (34 moderate e 6 high) numa instalação anterior. Analisar a árvore de dependências antes de actualizar; não executar `npm audit fix --force` sem revisão de compatibilidade.
 - O preview Vercel READY conhecido é do commit `358b376`, não representa os commits mais recentes.
 - Auth/onboarding ainda precisam de validação end-to-end com variáveis configuradas e utilizador de teste.
-- O gate tem de ser aplicado em cada operação backend protegida; a UI não é controlo de acesso.
-- Pagamentos continuam simulados; a persistência remota, aplicação idempotente de eventos e selecção de candidatos de reconciliação estão preparadas no repositório, mas aguardam migrations/testes num ambiente de desenvolvimento. O receptor de eventos exige `MEURUCA_PAYMENT_EVENT_GATEWAY_TOKEN`; não deve ser tratado como webhook directo da Vodacom. O worker de reconciliação está preparado, mas depende de um adaptador interno HTTPS ainda não configurado e validado. Não existe ainda consulta real ao provedor nem adaptador C2B/B2C de produção.
+- O gate tem de ser aplicado em cada endpoint/RPC backend protegido; a UI não é controlo de acesso.
+- Pagamentos continuam simulados; as migrations e testes SQL aguardam ambiente de desenvolvimento descartável. O receptor de eventos não é webhook directo da Vodacom. O worker depende de adaptador interno HTTPS ainda não configurado e validado.
 - A fila SQLite ainda não tem sincronizador de rede, integração com formulários, backoff nem resolução de conflitos.
-- Os smoke SQL multi-tenant, idempotência e eventos/reconciliação estão preparados, mas ainda não foram executados. Nenhuma das migrations de pagamentos (20261208000100 a 20261208000400) foi aplicada ao projecto Supabase.
 - Build Android, instalação e testes em dispositivo continuam pendentes.
 
 ## Segurança e operação
@@ -77,5 +77,6 @@ Project ref: `felyxaphbospeubunieb`.
 5. Aplicar o gate de subscrição em cada endpoint/RPC protegido.
 6. Aplicar as migrations de pagamentos numa base descartável e executar os três smoke SQL, corrigindo falhas.
 7. Configurar e validar o adaptador interno de consulta M-Pesa; executar o worker sem reenvio automático.
-8. Definir classificação contabilística e mapeamentos aprovados antes de chamar a RPC de lançamento no ledger.
-8. Integrar a fila SQLite com comandos operacionais e sincronizador seguro; executar build Android e testes em dispositivo.
+8. Validar em base descartável as migrations `20261208000100` a `20261208000600` e executar os smoke SQL de pagamentos, reconciliação, posting e mapeamento.
+9. Configurar e aprovar o plano de contas por organização antes de activar lançamento automático por finalidade.
+10. Integrar a fila SQLite com comandos operacionais e sincronizador seguro; executar build Android e testes em dispositivo.
