@@ -386,10 +386,22 @@ create policy "organizations_update_admin" on public.organizations
 
 create policy "memberships_select_org" on public.organization_memberships
   for select to authenticated using (private.is_org_member(organization_id));
-create policy "memberships_manage_admin" on public.organization_memberships
-  for all to authenticated
+create policy "memberships_insert_admin" on public.organization_memberships
+  for insert to authenticated
+  with check (
+    private.has_org_role(organization_id, array['owner','admin']::public.organization_role[])
+    and (role <> 'owner' or private.has_org_role(organization_id, array['owner']::public.organization_role[]))
+  );
+create policy "memberships_update_admin" on public.organization_memberships
+  for update to authenticated
   using (private.has_org_role(organization_id, array['owner','admin']::public.organization_role[]))
-  with check (private.has_org_role(organization_id, array['owner','admin']::public.organization_role[]));
+  with check (
+    private.has_org_role(organization_id, array['owner','admin']::public.organization_role[])
+    and (role <> 'owner' or private.has_org_role(organization_id, array['owner']::public.organization_role[]))
+  );
+create policy "memberships_delete_admin" on public.organization_memberships
+  for delete to authenticated
+  using (private.has_org_role(organization_id, array['owner','admin']::public.organization_role[]));
 
 create policy "ledger_accounts_select_org" on public.ledger_accounts
   for select to authenticated using (
@@ -417,10 +429,19 @@ create policy "journal_lines_insert_draft_finance" on public.journal_lines
       and private.has_org_role(e.organization_id, array['owner','admin','finance']::public.organization_role[]))
   );
 
-create policy "beneficiaries_org_access" on public.payment_beneficiaries
-  for all to authenticated
-  using (private.is_org_member(organization_id))
+create policy "beneficiaries_select_org" on public.payment_beneficiaries
+  for select to authenticated using (private.is_org_member(organization_id));
+create policy "beneficiaries_insert_finance" on public.payment_beneficiaries
+  for insert to authenticated with check (
+    private.has_org_role(organization_id, array['owner','admin','finance']::public.organization_role[])
+  );
+create policy "beneficiaries_update_finance" on public.payment_beneficiaries
+  for update to authenticated
+  using (private.has_org_role(organization_id, array['owner','admin','finance']::public.organization_role[]))
   with check (private.has_org_role(organization_id, array['owner','admin','finance']::public.organization_role[]));
+create policy "beneficiaries_delete_admin" on public.payment_beneficiaries
+  for delete to authenticated
+  using (private.has_org_role(organization_id, array['owner','admin']::public.organization_role[]));
 
 create policy "payments_select_org" on public.payment_transactions
   for select to authenticated using (
