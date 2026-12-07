@@ -43,9 +43,11 @@ function validQueryResult(value: unknown): value is QueryResult {
   return typeof v.event_id === "string" && v.event_id.length > 0 && v.event_id.length <= 256
     && typeof v.status === "string" && allowedStatuses.has(v.status)
     && typeof v.amount === "number" && Number.isFinite(v.amount) && v.amount > 0
-    && (v.provider_transaction_id === null || typeof v.provider_transaction_id === "string")
-    && (v.external_reference === undefined || v.external_reference === null || typeof v.external_reference === "string")
-    && (v.failure_code === undefined || v.failure_code === null || typeof v.failure_code === "string");
+    && (v.provider_transaction_id === null || (typeof v.provider_transaction_id === "string" && v.provider_transaction_id.trim().length > 0 && v.provider_transaction_id.length <= 256))
+    && (v.external_reference === undefined || v.external_reference === null || (typeof v.external_reference === "string" && v.external_reference.length <= 256))
+    && (v.failure_code === undefined || v.failure_code === null || (typeof v.failure_code === "string" && v.failure_code.length <= 128))
+    && (!["succeeded", "reversed"].includes(String(v.status)) ||
+      (typeof v.provider_transaction_id === "string" && v.provider_transaction_id.trim().length > 0));
 }
 
 Deno.serve(async (req: Request) => {
@@ -109,7 +111,23 @@ Deno.serve(async (req: Request) => {
         continue;
       }
 
-      const payload: unknown = await adapterResponse.json();
+      const declaredLength = Number(adapterResponse.headers.get("content-length") ?? "0");
+      if (Number.isFinite(declaredLength) && declaredLength > 16384) {
+        results.push({ payment_transaction_id: candidate.payment_transaction_id, outcome: "adapter_response_too_large" });
+        continue;
+      }
+      const rawPayload = await adapterResponse.text();
+      if (new TextEncoder().encode(rawPayload).byteLength > 16384) {
+        results.push({ payment_transaction_id: candidate.payment_transaction_id, outcome: "adapter_response_too_large" });
+        continue;
+      }
+      let payload: unknown;
+      try {
+        payload = JSON.parse(rawPayload);
+      } catch {
+        results.push({ payment_transaction_id: candidate.payment_transaction_id, outcome: "invalid_adapter_response" });
+        continue;
+      }
       if (!validQueryResult(payload)) {
         results.push({ payment_transaction_id: candidate.payment_transaction_id, outcome: "invalid_adapter_response" });
         continue;
