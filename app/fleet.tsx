@@ -5,14 +5,14 @@ import {
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { supabase } from "@/lib/supabase";
 import {
-  closeFleetAssignment, completeFleetActivity,
+  closeFleetAssignment, completeFleetActivity, createFleetFinancialAttribution,
   createFleetActivity, createFleetAssignment, createFleetDriver, createFleetVehicle,
   listFleetActivities, listFleetAssignments, listFleetDrivers,
   listFleetFinancialAttributions, listFleetVehicles,
 } from "@/modules/fleet/repository";
 import { summarizeVehicleFinancials } from "@/modules/fleet/domain";
 import type {
-  FleetActivity, FleetActivityType, FleetDriver, FleetVehicle, FleetVehicleAssignment, FleetVehicleType,
+  FleetActivity, FleetActivityType, FleetDriver, FleetPurposeCode, FleetVehicle, FleetVehicleAssignment, FleetVehicleType,
 } from "@/modules/fleet/types";
 
 type Tab = "vehicles" | "drivers" | "activities" | "finance";
@@ -24,6 +24,18 @@ const activityLabels: Record<FleetActivityType, string> = {
 const vehicleTypeLabels: Record<FleetVehicleType, string> = {
   car: "Carro", motorcycle: "Motorizada", van: "Carrinha", truck: "Camião", other: "Outro",
 };
+const purposeLabels: Record<FleetPurposeCode, string> = {
+  trip_income: "Receita de viagem", delivery_income: "Receita de entrega",
+  vehicle_rental_income: "Aluguer de viatura", other_income: "Outra receita",
+  driver_payout: "Pagamento ao motorista", fuel_expense: "Combustível",
+  maintenance_expense: "Manutenção", insurance_expense: "Seguro",
+  licence_tax_expense: "Licenças e impostos", toll_parking_expense: "Portagens e estacionamento",
+  platform_fee: "Comissão da plataforma", customer_refund: "Reembolso ao cliente",
+  other_expense: "Outra despesa",
+};
+const incomePurposes: FleetPurposeCode[] = ["trip_income", "delivery_income", "vehicle_rental_income", "other_income"];
+const expensePurposes: FleetPurposeCode[] = ["driver_payout", "fuel_expense", "maintenance_expense", "insurance_expense", "licence_tax_expense", "toll_parking_expense", "platform_fee", "customer_refund", "other_expense"];
+
 const money = new Intl.NumberFormat("pt-MZ", {
   style: "currency", currency: "MZN", maximumFractionDigits: 2,
 });
@@ -58,6 +70,12 @@ export default function FleetScreen() {
   const [activityType, setActivityType] = useState<FleetActivityType>("trip");
   const [odometerStart, setOdometerStart] = useState("");
   const [odometerEndByActivity, setOdometerEndByActivity] = useState<Record<string, string>>({});
+  const [financialRecordType, setFinancialRecordType] = useState<"income" | "expense">("income");
+  const [financialPurpose, setFinancialPurpose] = useState<FleetPurposeCode>("trip_income");
+  const [financialSource, setFinancialSource] = useState<"cash" | "bank_transfer" | "manual">("cash");
+  const [financialAmount, setFinancialAmount] = useState("");
+  const [financialDescription, setFinancialDescription] = useState("");
+  const [financialActivityId, setFinancialActivityId] = useState("");
 
   const reload = useCallback(async () => {
     if (!supabase || !organizationId) return;
@@ -165,6 +183,27 @@ export default function FleetScreen() {
       createdBy: userId,
     });
   }, "Actividade iniciada com sucesso.");
+
+  const saveFinancialRecord = () => runSave(async () => {
+    if (!supabase || !organizationId || !userId) throw new Error("A sessão ou organização não está disponível.");
+    if (!selectedVehicleId) throw new Error("Seleccione a viatura associada ao movimento.");
+    const amount = Number(financialAmount.replace(",", "."));
+    await createFleetFinancialAttribution(supabase, {
+      organizationId,
+      recordType: financialRecordType,
+      purposeCode: financialPurpose,
+      sourceType: financialSource,
+      vehicleId: selectedVehicleId,
+      driverId: selectedDriverId || null,
+      activityId: financialActivityId || null,
+      amount,
+      description: financialDescription,
+      createdBy: userId,
+    });
+    setFinancialAmount("");
+    setFinancialDescription("");
+    setFinancialActivityId("");
+  }, "Movimento financeiro registado. Este registo ainda não representa um lançamento automático no ledger.");
 
   const closeAssignment = (assignmentId: string) => runSave(async () => {
     if (!supabase || !organizationId) throw new Error("A sessão ou organização não está disponível.");
@@ -294,6 +333,57 @@ export default function FleetScreen() {
         </> : null}
 
         {tab === "finance" ? <>
+          <Text style={s.sectionTitle}>Registar receita ou despesa</Text>
+          <Text style={s.body}>Registe movimentos em dinheiro, transferência bancária ou outros meios manuais. Os pagamentos M-Pesa serão associados através do fluxo de confirmação do servidor.</Text>
+          <Text style={s.fieldLabel}>Tipo de movimento</Text>
+          <View style={s.chips}>
+            {(["income", "expense"] as const).map((value) => (
+              <Pressable key={value} onPress={() => {
+                setFinancialRecordType(value);
+                setFinancialPurpose(value === "income" ? "trip_income" : "fuel_expense");
+              }} style={[s.chip, financialRecordType === value && s.selectedChip]}>
+                <Text style={[s.chipText, financialRecordType === value && s.selectedChipText]}>{value === "income" ? "Receita" : "Despesa"}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <Text style={s.fieldLabel}>Finalidade</Text>
+          <View style={s.chips}>{(financialRecordType === "income" ? incomePurposes : expensePurposes).map((value) => (
+            <Pressable key={value} onPress={() => setFinancialPurpose(value)} style={[s.chip, financialPurpose === value && s.selectedChip]}>
+              <Text style={[s.chipText, financialPurpose === value && s.selectedChipText]}>{purposeLabels[value]}</Text>
+            </Pressable>
+          ))}</View>
+          <Text style={s.fieldLabel}>Origem do movimento</Text>
+          <View style={s.chips}>{([
+            ["cash", "Dinheiro"], ["bank_transfer", "Transferência bancária"], ["manual", "Outro registo manual"],
+          ] as const).map(([value, label]) => (
+            <Pressable key={value} onPress={() => setFinancialSource(value)} style={[s.chip, financialSource === value && s.selectedChip]}>
+              <Text style={[s.chipText, financialSource === value && s.selectedChipText]}>{label}</Text>
+            </Pressable>
+          ))}</View>
+          <Text style={s.fieldLabel}>Viatura associada</Text>
+          {vehicles.map((vehicle) => (
+            <Pressable key={vehicle.id} onPress={() => setSelectedVehicleId(vehicle.id)} style={[s.item, selectedVehicleId === vehicle.id && s.selectedItem]}>
+              <Text style={s.itemTitle}>{vehicle.registration_number}</Text>
+            </Pressable>
+          ))}
+          <Text style={s.fieldLabel}>Motorista (opcional)</Text>
+          {drivers.map((driver) => (
+            <Pressable key={driver.id} onPress={() => setSelectedDriverId(selectedDriverId === driver.id ? "" : driver.id)} style={[s.item, selectedDriverId === driver.id && s.selectedItem]}>
+              <Text style={s.itemTitle}>{driver.full_name}</Text>
+            </Pressable>
+          ))}
+          <Text style={s.fieldLabel}>Actividade (opcional)</Text>
+          {activities.filter((activity) => activity.vehicle_id === selectedVehicleId).map((activity) => (
+            <Pressable key={activity.id} onPress={() => setFinancialActivityId(financialActivityId === activity.id ? "" : activity.id)} style={[s.item, financialActivityId === activity.id && s.selectedItem]}>
+              <Text style={s.itemTitle}>{activityLabels[activity.activity_type]} · {new Date(activity.started_at || activity.completed_at || Date.now()).toLocaleDateString("pt-MZ")}</Text>
+            </Pressable>
+          ))}
+          <TextInput accessibilityLabel="Montante em meticais" placeholder="Montante (MZN)" value={financialAmount} onChangeText={setFinancialAmount} keyboardType="decimal-pad" style={s.input} />
+          <TextInput accessibilityLabel="Descrição do movimento" placeholder="Descrição do movimento" value={financialDescription} onChangeText={setFinancialDescription} style={s.input} />
+          <Pressable style={s.primary} onPress={saveFinancialRecord} disabled={saving || !selectedVehicleId || !financialAmount.trim() || !financialDescription.trim()}>
+            {saving ? <ActivityIndicator color="#FFF" /> : <Text style={s.primaryText}>Guardar movimento</Text>}
+          </Pressable>
+
           <Text style={s.sectionTitle}>Resultado por viatura</Text>
           <Text style={s.body}>Movimentos confirmados do mês actual. Registos anulados não entram nos totais.</Text>
           {summaries.map((summary) => {
@@ -306,6 +396,17 @@ export default function FleetScreen() {
             </View>;
           })}
           {summaries.length === 0 ? <Text style={s.empty}>Ainda não existem movimentos financeiros associados a viaturas neste mês.</Text> : null}
+          <Text style={s.sectionTitle}>Movimentos recentes ({financial.length})</Text>
+          {financial.slice(0, 20).map((record) => {
+            const vehicle = vehicles.find((item) => item.id === record.vehicle_id);
+            return <View key={record.id} style={s.item}>
+              <Text style={s.itemTitle}>{purposeLabels[record.purpose_code]}</Text>
+              <Text style={s.itemMeta}>{vehicle?.registration_number || "Sem viatura"} · {new Date(record.occurred_at).toLocaleDateString("pt-MZ")}</Text>
+              <Text style={record.record_type === "income" ? s.net : s.itemMeta}>{record.record_type === "income" ? "+" : "−"} {money.format(record.amount)}</Text>
+              <Text style={s.itemMeta}>{record.description}{record.status === "voided" ? " · Anulado" : ""}</Text>
+            </View>;
+          })}
+          {financial.length === 0 ? <Text style={s.empty}>Ainda não existem movimentos registados.</Text> : null}
         </> : null}
 
         {tab === "vehicles" ? <View style={s.assignment}>
