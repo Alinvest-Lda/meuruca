@@ -79,3 +79,14 @@ export interface VehicleFinancialSummary {
   netMzn: number;
   records: number;
 }
+
+export interface FleetVehicleAssignment {
+  id: string;
+  organization_id: string;
+  vehicle_id: string;
+  driver_id: string;
+  assignment_type: "primary" | "temporary";
+  started_at: string;
+  ended_at: string | null;
+  status: "active" | "closed";
+}
