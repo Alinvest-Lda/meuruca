@@ -1,0 +1,159 @@
+-- M2 fleet operations and financial attribution smoke test.
+-- Prerequisite: migrations through 20261208000700_m2_fleet_operations_foundation.sql.
+-- Run only on a disposable development database; every change is rolled back.
+
+begin;
+
+insert into auth.users (id,aud,role,email,raw_app_meta_data,raw_user_meta_data,created_at,updated_at)
+values
+('77777777-7777-4777-8777-777777777777','authenticated','authenticated',
+ 'm2-fleet-test@meuruca.invalid','{"provider":"email","providers":["email"]}'::jsonb,
+ '{"full_name":"M2 Fleet Test"}'::jsonb,now(),now());
+
+insert into public.organizations(id,name,owner_user_id)
+values
+('cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd','M2 Fleet Test Org','77777777-7777-4777-8777-777777777777'),
+('dededede-dede-4ede-8ede-dededededede','M2 Fleet Foreign Org','77777777-7777-4777-8777-777777777777');
+
+insert into public.fleet_vehicles(
+  id,organization_id,registration_number,make,model,vehicle_type,ownership_type
+) values
+('cdcd0000-0001-4000-8000-000000000001','cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd',
+ 'AAA-123-MZ','Toyota','Corolla','car','owned'),
+('ded00000-0001-4000-8000-000000000001','dededede-dede-4ede-8ede-dededededede',
+ 'BBB-456-MZ','Honda','Fit','car','owned');
+
+insert into public.fleet_drivers(
+  id,organization_id,full_name,phone,licence_number
+) values
+('cdcd0000-0002-4000-8000-000000000001','cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd',
+ 'Motorista de Teste','258841234567','MZ-DRV-001');
+
+insert into public.fleet_vehicle_assignments(
+  organization_id,vehicle_id,driver_id,started_at,status
+) values (
+  'cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd',
+  'cdcd0000-0001-4000-8000-000000000001',
+  'cdcd0000-0002-4000-8000-000000000001',
+  now(),'active'
+);
+
+insert into public.fleet_activities(
+  id,organization_id,vehicle_id,driver_id,activity_type,status,
+  started_at,origin_label,destination_label,odometer_start
+) values (
+  'cdcd0000-0003-4000-8000-000000000001',
+  'cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd',
+  'cdcd0000-0001-4000-8000-000000000001',
+  'cdcd0000-0002-4000-8000-000000000001',
+  'trip','completed',now(),'Baixa','Matola',12000
+);
+
+insert into public.ledger_accounts(id,scope,organization_id,code,name,account_type)
+values
+('cdcd0000-0004-4000-8000-000000000001','organization','cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd','1101','M-Pesa a receber','asset'),
+('cdcd0000-0004-4000-8000-000000000002','organization','cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd','4101','Receitas de viagens','income');
+
+set local role service_role;
+select set_config('request.jwt.claim.role','service_role',true);
+
+insert into public.payment_account_mappings(
+  organization_id,purpose_code,direction,debit_account_id,credit_account_id
+) values (
+  'cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd','trip_income','collection',
+  'cdcd0000-0004-4000-8000-000000000001',
+  'cdcd0000-0004-4000-8000-000000000002'
+);
+
+do $$
+declare
+  v_payment record;
+  v_event record;
+  v_posting record;
+  v_attribution_id uuid;
+  v_rejected boolean := false;
+begin
+  -- C2B collection becomes a confirmed ledger posting, then a fleet income.
+  select * into v_payment
+  from public.create_payment_request(
+    'cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd',
+    'mpesa','collection',650,'M2-FLEET-TRIP-001','m2-fleet-trip-key',
+    null,'77777777-7777-4777-8777-777777777777','258841234567'
+  );
+
+  select * into v_event
+  from public.apply_payment_provider_event(
+    'mpesa','evt-m2-fleet-trip','M2-FLEET-TRIP-001',
+    'SIM-M2-FLEET-TRIP','succeeded',650,'EXT-M2-FLEET-TRIP',null
+  );
+
+  select * into v_posting
+  from public.post_confirmed_payment_by_purpose(
+    v_payment.payment_transaction_id,'trip_income','Receita de viagem - teste M2'
+  );
+
+  insert into public.fleet_financial_attributions(
+    organization_id,record_type,purpose_code,source_type,payment_transaction_id,
+    vehicle_id,driver_id,activity_id,amount,description,created_by
+  ) values (
+    'cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd','income','trip_income','payment',
+    v_payment.payment_transaction_id,
+    'cdcd0000-0001-4000-8000-000000000001',
+    'cdcd0000-0002-4000-8000-000000000001',
+    'cdcd0000-0003-4000-8000-000000000001',
+    650,'Receita da actividade de viagem',
+    '77777777-7777-4777-8777-777777777777'
+  ) returning id into v_attribution_id;
+
+  -- Cross-tenant vehicle attribution must fail.
+  v_rejected := false;
+  begin
+    insert into public.fleet_financial_attributions(
+      organization_id,record_type,purpose_code,source_type,
+      vehicle_id,amount,description
+    ) values (
+      'cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd','expense','fuel_expense','cash',
+      'ded00000-0001-4000-8000-000000000001',100,'Combustível de outra organização'
+    );
+  exception when others then v_rejected := true;
+  end;
+  if not v_rejected then
+    raise exception 'Cross-tenant vehicle attribution was accepted';
+  end if;
+
+  -- Payment attribution requires a matching ledger posting and amount.
+  v_rejected := false;
+  begin
+    insert into public.fleet_financial_attributions(
+      organization_id,record_type,purpose_code,source_type,payment_transaction_id,
+      vehicle_id,amount,description
+    ) values (
+      'cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd','income','trip_income','payment',
+      v_payment.payment_transaction_id,
+      'cdcd0000-0001-4000-8000-000000000001',
+      651,'Valor divergente do pagamento'
+    );
+  exception when others then v_rejected := true;
+  end;
+  if not v_rejected then
+    raise exception 'Mismatched payment amount was accepted';
+  end if;
+
+  -- Financial attribution cannot be deleted; it must be voided with a reason.
+  v_rejected := false;
+  begin
+    delete from public.fleet_financial_attributions where id = v_attribution_id;
+  exception when others then v_rejected := true;
+  end;
+  if not v_rejected then
+    raise exception 'Financial attribution was deleted instead of audited voiding';
+  end if;
+
+  update public.fleet_financial_attributions
+  set status='voided',voided_at=now(),
+      voided_by='77777777-7777-4777-8777-777777777777',
+      void_reason='Correcção de registo no teste'
+  where id=v_attribution_id;
+end $$;
+
+rollback;
