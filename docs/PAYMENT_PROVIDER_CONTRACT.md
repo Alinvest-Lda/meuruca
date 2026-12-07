@@ -100,3 +100,7 @@ A migration \`20261208000400_m1_payment_ledger_posting.sql\` cria:
 A RPC recebe explicitamente as contas de débito e crédito. Não presume que uma cobrança é receita nem que um desembolso é despesa. A selecção das contas deve resultar da classificação da operação e de um mapeamento contabilístico aprovado para o respectivo fim. Pagamentos de plataforma exigem fluxo contabilístico separado. Reversões contabilísticas serão tratadas por lançamento compensatório, não por alteração de um lançamento publicado.
 
 O teste \`supabase/tests/m1_payment_ledger_posting.sql\` cobre confirmação prévia, lançamento equilibrado, repetição idempotente e rejeição de uma segunda contabilização. Ainda não foi executado.
+
+## Validação defensiva dos receptores internos
+
+Os receptores de eventos e reconciliação limitam o corpo/resposta do adaptador a 16 KiB e validam os comprimentos dos identificadores e campos opcionais antes de chamar as RPCs. Resultados `succeeded` e `reversed` exigem uma referência de transacção do provedor. Respostas inválidas, excessivas ou sem referência não alteram o estado local. Estes controlos reduzem a superfície de entrada, mas não substituem a autenticação nativa e a validação criptográfica/documental do canal Vodacom.
