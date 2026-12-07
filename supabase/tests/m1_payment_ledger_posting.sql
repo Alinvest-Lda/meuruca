@@ -45,6 +45,7 @@ declare
   v_pending_event record;
   v_success_event record;
   v_reversal_event record;
+  v_reversal_event_replay record;
   v_reversal record;
   v_reversal_replay record;
   v_reversal_lines integer;
@@ -161,6 +162,16 @@ begin
   );
   if v_reversal_event.payment_status <> 'reversed' then
     raise exception 'Provider reversal event was not applied';
+  end if;
+
+  select * into v_reversal_event_replay
+  from public.apply_payment_provider_event(
+    'mpesa','evt-m1-ledger-post-reversal','M1-LEDGER-POST-TEST',
+    'SIM-M1-LEDGER-POST','reversed',500,'EXT-M1-LEDGER-POST',null
+  );
+  if not v_reversal_event_replay.reused
+     or v_reversal_event_replay.payment_transaction_id <> v_payment.payment_transaction_id then
+    raise exception 'Duplicate provider reversal event was not idempotent';
   end if;
 
   select r.reversal_journal_entry_id into v_reversal
