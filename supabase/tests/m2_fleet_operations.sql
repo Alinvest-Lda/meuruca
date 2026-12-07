@@ -104,6 +104,16 @@ values
 set local role service_role;
 select set_config('request.jwt.claim.role','service_role',true);
 
+-- Test-only plan/subscription fixture to exercise the fleet RLS subscription gate.
+insert into public.subscription_plans(id,code,name,monthly_price,max_vehicles)
+values ('cdcd0000-0005-4000-8000-000000000001','m2-test-plan','Plano de teste M2',0,10);
+insert into public.subscriptions(
+  organization_id,plan_id,status,current_period_start,current_period_end
+) values (
+  'cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd',
+  'cdcd0000-0005-4000-8000-000000000001','active',now()-interval '1 day',now()+interval '30 days'
+);
+
 insert into public.payment_account_mappings(
   organization_id,purpose_code,direction,debit_account_id,credit_account_id
 ) values (
@@ -236,6 +246,67 @@ begin
       voided_by='77777777-7777-4777-8777-777777777777',
       void_reason='Correcção de registo manual no teste'
   where id=v_manual_id;
-end $$;
+end $;
+
+-- Active subscription grants the organization owner access to fleet rows.
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','77777777-7777-4777-8777-777777777777',true);
+select set_config('request.jwt.claim.role','authenticated',true);
+
+do $gate$
+declare v_count integer;
+begin
+  select count(*) into v_count
+  from public.fleet_vehicles
+  where organization_id='cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd';
+  if v_count <> 2 then
+    raise exception 'Active subscription should expose the two tenant vehicles; got %',v_count;
+  end if;
+end
+$gate$;
+
+-- A suspended subscription blocks fleet access but leaves billing available.
+reset role;
+set local role service_role;
+update public.subscriptions set status='suspended'
+where organization_id='cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd';
+reset role;
+set local role authenticated;
+
+do $gate$
+declare
+  v_count integer;
+  v_billing jsonb;
+  v_rejected boolean := false;
+begin
+  select count(*) into v_count
+  from public.fleet_vehicles
+  where organization_id='cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd';
+  if v_count <> 0 then
+    raise exception 'Suspended subscription must hide fleet rows; got %',v_count;
+  end if;
+
+  select public.check_subscription_access(
+    'cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd','billing'
+  ) into v_billing;
+  if v_billing->>'allowed' <> 'true' then
+    raise exception 'Billing access must remain available after suspension';
+  end if;
+
+  begin
+    insert into public.fleet_vehicles(
+      organization_id,registration_number,vehicle_type,ownership_type
+    ) values (
+      'cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd','SUSP-001-MZ','car','owned'
+    );
+  exception when insufficient_privilege then
+    v_rejected := true;
+  end;
+  if not v_rejected then
+    raise exception 'Suspended subscription must block fleet writes';
+  end if;
+end
+$gate$;
 
 rollback;
