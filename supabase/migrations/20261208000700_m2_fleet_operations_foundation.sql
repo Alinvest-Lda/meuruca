@@ -249,6 +249,19 @@ begin
   end if;
 
   if tg_table_name = 'fleet_financial_attributions' then
+    if tg_op = 'INSERT' then
+      if new.status <> 'confirmed'
+         or new.voided_at is not null or new.voided_by is not null or new.void_reason is not null then
+        raise exception 'New financial attributions must start confirmed and without void metadata';
+      end if;
+      if auth.uid() is not null and new.created_by is distinct from auth.uid() then
+        raise exception 'Financial attribution creator must match the authenticated user';
+      end if;
+      if auth.uid() is null
+         and current_setting('request.jwt.claim.role', true) is distinct from 'service_role' then
+        raise exception 'A trusted backend actor is required to create this financial attribution';
+      end if;
+    end if;
     if new.vehicle_id is not null then
       select organization_id into v_vehicle_org from public.fleet_vehicles where id = new.vehicle_id;
       if v_vehicle_org is distinct from new.organization_id then
