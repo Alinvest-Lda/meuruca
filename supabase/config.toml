@@ -5,3 +5,6 @@ project_id = "meuruca"
 # contract is confirmed and implemented.
 [functions.payment-provider-event]
 verify_jwt = false
+
+[functions.payment-reconciliation-worker]
+verify_jwt = false
