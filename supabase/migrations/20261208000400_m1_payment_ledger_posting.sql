@@ -10,6 +10,11 @@ create table if not exists public.payment_ledger_postings (
     references public.journal_entries(id) on delete restrict,
   organization_id uuid not null
     references public.organizations(id) on delete restrict,
+  purpose_code text not null check (purpose_code in (
+    'trip_income','delivery_income','vehicle_rental_income','driver_payout',
+    'fuel_expense','maintenance_expense','insurance_expense','licence_tax_expense',
+    'toll_parking_expense','platform_fee','customer_refund','other_income','other_expense'
+  )),
   created_at timestamptz not null default now()
 );
 
@@ -24,7 +29,8 @@ create or replace function public.post_confirmed_payment_to_ledger(
   p_payment_transaction_id uuid,
   p_debit_account_id uuid,
   p_credit_account_id uuid,
-  p_description text
+  p_description text,
+  p_purpose_code text
 )
 returns table (
   journal_entry_id uuid,
@@ -51,7 +57,13 @@ begin
      or p_debit_account_id = p_credit_account_id
      or p_description is null
      or length(trim(p_description)) < 3
-     or length(p_description) > 500 then
+     or length(p_description) > 500
+     or p_purpose_code is null
+     or p_purpose_code not in (
+       'trip_income','delivery_income','vehicle_rental_income','driver_payout',
+       'fuel_expense','maintenance_expense','insurance_expense','licence_tax_expense',
+       'toll_parking_expense','platform_fee','customer_refund','other_income','other_expense'
+     ) then
     raise exception 'Payment ledger posting arguments are invalid';
   end if;
 
@@ -117,19 +129,19 @@ begin
   perform private.post_journal_entry(v_entry_id);
 
   insert into public.payment_ledger_postings (
-    payment_transaction_id, journal_entry_id, organization_id
+    payment_transaction_id, journal_entry_id, organization_id, purpose_code
   ) values (
-    v_payment.id, v_entry_id, v_payment.organization_id
+    v_payment.id, v_entry_id, v_payment.organization_id, p_purpose_code
   );
 
   return query select v_entry_id, false;
 end;
 $$;
 
-revoke all on function public.post_confirmed_payment_to_ledger(uuid, uuid, uuid, text)
+revoke all on function public.post_confirmed_payment_to_ledger(uuid, uuid, uuid, text, text)
   from public, anon, authenticated;
-grant execute on function public.post_confirmed_payment_to_ledger(uuid, uuid, uuid, text)
+grant execute on function public.post_confirmed_payment_to_ledger(uuid, uuid, uuid, text, text)
   to service_role;
 
-comment on function public.post_confirmed_payment_to_ledger(uuid, uuid, uuid, text)
-  is 'Posts a confirmed tenant payment exactly once. Trusted backend supplies debit/credit accounts from an approved business-purpose mapping; never assumes collections are revenue or payouts are expenses.';
+comment on function public.post_confirmed_payment_to_ledger(uuid, uuid, uuid, text, text)
+  is 'Posts a confirmed tenant payment exactly once with a required purpose code. Trusted backend supplies debit/credit accounts from an approved mapping; never assumes collections are revenue or payouts are expenses.';
