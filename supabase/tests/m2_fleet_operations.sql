@@ -153,6 +153,17 @@ begin
     '77777777-7777-4777-8777-777777777777'
   ) returning id into v_attribution_id;
 
+  -- Manual bank-transfer income is recorded operationally, without
+  -- pretending it has generated an accounting ledger posting.
+  insert into public.fleet_financial_attributions(
+    organization_id,record_type,purpose_code,source_type,
+    vehicle_id,amount,description,created_by
+  ) values (
+    'cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd','income','other_income','bank_transfer',
+    'cdcd0000-0001-4000-8000-000000000001',250,'Receita manual por transferência',
+    '77777777-7777-4777-8777-777777777777'
+  );
+
   -- Cross-tenant vehicle attribution must fail.
   v_rejected := false;
   begin
