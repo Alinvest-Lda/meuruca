@@ -40,6 +40,31 @@ create unique index fleet_drivers_org_licence_uq
   on public.fleet_drivers(organization_id, licence_number)
   where licence_number is not null and length(trim(licence_number)) > 0;
 
+create or replace function public.validate_fleet_driver_membership()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $
+begin
+  if new.user_id is not null and not exists (
+    select 1 from public.organization_memberships m
+    where m.organization_id = new.organization_id
+      and m.user_id = new.user_id
+      and m.role = 'driver'
+      and m.is_active
+  ) then
+    raise exception 'A linked driver account must be an active driver member of this organization';
+  end if;
+  return new;
+end;
+$;
+revoke all on function public.validate_fleet_driver_membership() from public, anon, authenticated;
+
+create trigger fleet_driver_membership_guard
+  before insert or update of organization_id, user_id on public.fleet_drivers
+  for each row execute function public.validate_fleet_driver_membership();
+
 create table public.fleet_vehicle_assignments (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null references public.organizations(id) on delete restrict,
@@ -354,6 +379,13 @@ as $$
         and a.status = 'active'
         and d.user_id = auth.uid()
         and d.status = 'active'
+        and exists (
+          select 1 from public.organization_memberships m
+          where m.organization_id = p_organization_id
+            and m.user_id = auth.uid()
+            and m.role = 'driver'
+            and m.is_active
+        )
     );
 $$;
 revoke all on function private.can_access_fleet_vehicle(uuid,uuid) from public, anon;
@@ -385,7 +417,14 @@ create policy fleet_drivers_read on public.fleet_drivers
   for select to authenticated
   using (
     private.has_org_role(organization_id,array['owner','admin','finance','manager']::public.organization_role[])
-    or user_id = auth.uid()
+    or exists (
+      select 1 from public.organization_memberships m
+      where m.organization_id = fleet_drivers.organization_id
+        and m.user_id = auth.uid()
+        and m.role = 'driver'
+        and m.is_active
+        and fleet_drivers.user_id = auth.uid()
+    )
   );
 create policy fleet_drivers_manage on public.fleet_drivers
   for all to authenticated
@@ -396,7 +435,13 @@ create policy fleet_assignments_read on public.fleet_vehicle_assignments
   for select to authenticated
   using (
     private.has_org_role(organization_id,array['owner','admin','finance','manager']::public.organization_role[])
-    or exists (select 1 from public.fleet_drivers d where d.id = driver_id and d.user_id = auth.uid())
+    or exists (
+      select 1 from public.fleet_drivers d
+      join public.organization_memberships m on m.organization_id = d.organization_id
+        and m.user_id = d.user_id and m.role = 'driver' and m.is_active
+      where d.id = driver_id and d.organization_id = fleet_vehicle_assignments.organization_id
+        and d.user_id = auth.uid() and d.status = 'active'
+    )
   );
 create policy fleet_assignments_manage on public.fleet_vehicle_assignments
   for all to authenticated
@@ -407,7 +452,13 @@ create policy fleet_activities_read on public.fleet_activities
   for select to authenticated
   using (
     private.has_org_role(organization_id,array['owner','admin','finance','manager']::public.organization_role[])
-    or exists (select 1 from public.fleet_drivers d where d.id = driver_id and d.user_id = auth.uid())
+    or exists (
+      select 1 from public.fleet_drivers d
+      join public.organization_memberships m on m.organization_id = d.organization_id
+        and m.user_id = d.user_id and m.role = 'driver' and m.is_active
+      where d.id = driver_id and d.organization_id = fleet_activities.organization_id
+        and d.user_id = auth.uid() and d.status = 'active'
+    )
   );
 create policy fleet_activities_manage on public.fleet_activities
   for all to authenticated
