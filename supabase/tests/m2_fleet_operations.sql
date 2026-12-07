@@ -20,6 +20,8 @@ insert into public.fleet_vehicles(
 ) values
 ('cdcd0000-0001-4000-8000-000000000001','cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd',
  'AAA-123-MZ','Toyota','Corolla','car','owned'),
+('cdcd0000-0001-4000-8000-000000000002','cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd',
+ 'AAC-234-MZ','Nissan','March','car','owned'),
 ('ded00000-0001-4000-8000-000000000001','dededede-dede-4ede-8ede-dededededede',
  'BBB-456-MZ','Honda','Fit','car','owned');
 
@@ -37,6 +39,45 @@ insert into public.fleet_vehicle_assignments(
   'cdcd0000-0002-4000-8000-000000000001',
   now(),'active'
 );
+
+-- A driver login must be an active driver membership, not an arbitrary auth user.
+do $
+declare v_rejected boolean := false;
+begin
+  begin
+    insert into public.fleet_drivers(organization_id,user_id,full_name)
+    values ('cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd',
+            '88888888-8888-4888-8888-888888888888','Motorista sem membership');
+  exception when others then v_rejected := true;
+  end;
+  if not v_rejected then raise exception 'Unapproved driver account was linked'; end if;
+end $;
+
+insert into public.organization_memberships(organization_id,user_id,role,is_active)
+values ('cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd',
+        '88888888-8888-4888-8888-888888888888','driver',true);
+
+insert into public.fleet_drivers(id,organization_id,user_id,full_name)
+values ('cdcd0000-0002-4000-8000-000000000002',
+        'cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd',
+        '88888888-8888-4888-8888-888888888888','Segundo Motorista');
+
+do $
+declare v_rejected boolean := false;
+begin
+  begin
+    insert into public.fleet_vehicle_assignments(
+      organization_id,vehicle_id,driver_id,started_at,status
+    ) values (
+      'cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd',
+      'cdcd0000-0001-4000-8000-000000000001',
+      'cdcd0000-0002-4000-8000-000000000002',
+      now(),'active'
+    );
+  exception when others then v_rejected := true;
+  end;
+  if not v_rejected then raise exception 'Second active driver was assigned to the same vehicle'; end if;
+end $;
 
 insert into public.fleet_activities(
   id,organization_id,vehicle_id,driver_id,activity_type,status,
