@@ -1,5 +1,5 @@
 -- M1 confirmed-payment ledger posting smoke test.
--- Prerequisite: apply migrations through 20261208000400_m1_payment_ledger_posting.sql.
+-- Prerequisite: apply migrations through 20261208000600_m1_payment_account_mappings.sql.
 -- Run only against a disposable development database. All rows roll back.
 
 begin;
@@ -29,7 +29,15 @@ values
 set local role service_role;
 select set_config('request.jwt.claim.role','service_role',true);
 
-do $$
+insert into public.payment_account_mappings(
+  organization_id,purpose_code,direction,debit_account_id,credit_account_id
+) values (
+  'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','trip_income','collection',
+  'eeeeeeee-0001-4000-8000-000000000001',
+  'eeeeeeee-0001-4000-8000-000000000002'
+);
+
+do $
 declare
   v_payment record;
   v_event record;
@@ -61,7 +69,7 @@ begin
   end if;
 
   select * into v_posting
-  from public.post_confirmed_payment_to_ledger(
+  from public.post_confirmed_payment_by_purpose(
     v_payment.payment_transaction_id,
     'eeeeeeee-0001-4000-8000-000000000001',
     'eeeeeeee-0001-4000-8000-000000000002',
@@ -74,7 +82,7 @@ begin
   end if;
 
   select * into v_replay
-  from public.post_confirmed_payment_to_ledger(
+  from public.post_confirmed_payment_by_purpose(
     v_payment.payment_transaction_id,
     'eeeeeeee-0001-4000-8000-000000000001',
     'eeeeeeee-0001-4000-8000-000000000002',
@@ -116,12 +124,10 @@ begin
   );
   v_rejected := false;
   begin
-    perform * from public.post_confirmed_payment_to_ledger(
+    perform * from public.post_confirmed_payment_by_purpose(
       v_pending.payment_transaction_id,
-      'eeeeeeee-0001-4000-8000-000000000001',
-      'eeeeeeee-0001-4000-8000-000000000002',
-      'Tentativa de lançamento pendente',
-      'trip_income'
+      'trip_income',
+      'Tentativa de lançamento pendente'
     );
   exception when others then v_rejected := true;
   end;
@@ -137,7 +143,7 @@ begin
   );
   v_rejected := false;
   begin
-    perform * from public.post_confirmed_payment_to_ledger(
+    perform * from public.post_confirmed_payment_by_purpose(
       v_pending.payment_transaction_id,
       'ffffffff-0001-4000-8000-000000000001',
       'eeeeeeee-0001-4000-8000-000000000002',
