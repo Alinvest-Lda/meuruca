@@ -29,7 +29,7 @@ A classificação parcial reflecte implementação existente mas ainda sem valid
 - RPC `check_subscription_access` e Edge Function `subscription-access` (JWT obrigatório), com regras server-side para período activo, tolerância de cinco dias e acesso restrito a pagamentos/subscrição/suporte/essenciais.
 - Verificação de privilégios SQL: anon não pode executar o gate; authenticated e service_role podem. 11/11 tabelas centrais com RLS activo.
 - Contrato TypeScript de pagamentos, máquina de estados e adaptador M-Pesa simulado para C2B collection e B2C payout.
-- Testes unitários adicionados para transições e simulador; ainda aguardam execução CI concluída.
+- Testes unitários para transições e simulador; workflow CI actualizado para os executar em cada push/PR.
 - Fila SQLite local em `src/storage/offline-queue.ts`, com chave idempotente, estados pending/processing/synced/failed, tentativas, erros e recuperação de operações processing abandonadas.
 - Contratos e limites offline documentados em `docs/OFFLINE_SYNC.md`.
 
@@ -41,14 +41,15 @@ Project ref: `felyxaphbospeubunieb`.
 - O gate foi aplicado e os privilégios foram verificados por catálogo SQL. A função ainda não foi exercitada com utilizadores reais e organizações de teste.
 
 ## Validação e limitações
-- CI anterior concluiu `npm install`, `typecheck` e `build:web` no commit inicial da fundação.
-- As execuções CI dos commits recentes foram canceladas por concorrência ou ainda estavam pendentes/em execução na última consulta. O estado do código actual não está validado por um workflow completo.
-- O preview READY conhecido é do commit anterior `358b376`; não representa ainda o código mais recente.
+- CI do commit `358b376` concluiu com sucesso: `npm install`, `npm run typecheck` e `npm run build:web`.
+- O workflow foi agora reforçado com `npm test -- --runInBand`; a execução dessa nova etapa ainda está pendente e não é considerada aprovada até o GitHub Actions terminar.
+- O `npm install` do CI reportou 40 vulnerabilidades transitivas (34 moderate e 6 high). É necessário gerar e analisar o relatório de auditoria antes de decidir actualizações; não executar `npm audit fix --force` sem revisão de compatibilidade.
+- O preview Vercel READY conhecido é do commit `358b376`; não representa commits posteriores.
 - Auth e onboarding de organização ainda precisam de validação end-to-end com variáveis Expo/Supabase configuradas e teste de criação com utilizador real.
 - O gate de subscrição é um endpoint de avaliação. Cada operação backend protegida tem de o invocar ou aplicar a mesma regra; a UI isoladamente não constitui controlo de acesso.
 - O adaptador M-Pesa é exclusivamente simulado: não chama a Vodacom e não movimenta dinheiro.
 - Ainda não há callbacks reais, reconciliação, nem adaptador real C2B/B2C.
-- A máquina de estados está no código, mas a persistência transaccional/idempotente remota e testes automatizados de transição ainda aguardam CI.
+- A máquina de estados está no código, mas a persistência transaccional/idempotente remota e testes automatizados de integração ainda aguardam implementação.
 - A fila SQLite está implementada como camada local, mas não existe ainda sincronizador de rede, integração com formulários operacionais ou resolução de conflitos.
 - O teste SQL smoke multi-tenant foi executado anteriormente com rollback; a repetição com duas organizações de teste não foi concluída.
 - Build Android, instalação em dispositivo e testes em dispositivo continuam pendentes.
@@ -59,9 +60,10 @@ Project ref: `felyxaphbospeubunieb`.
 - Não integrar na `main` nem publicar em produção sem validação e aprovação explícita do M1.
 
 ## Próximos blocos de fecho
-1. Completar o fluxo Auth → criação/listagem de organização → membership de proprietário.
+1. Obter CI verde incluindo testes unitários.
 2. Executar testes reais de isolamento com duas organizações e rever invariantes do ledger.
-3. Integrar o gate de subscrição em cada endpoint/RPC protegido.
-4. Implementar persistência remota idempotente, callbacks e reconciliação em ambiente simulado.
-5. Integrar a fila SQLite com comandos operacionais e construir sincronizador seguro.
-6. Executar CI completo, build Android e testes em dispositivo.
+3. Completar o fluxo Auth → criação/listagem de organização → membership de proprietário.
+4. Integrar o gate de subscrição em cada endpoint/RPC protegido.
+5. Implementar persistência remota idempotente, callbacks e reconciliação em ambiente simulado.
+6. Integrar a fila SQLite com comandos operacionais e construir sincronizador seguro.
+7. Executar build Android e testes em dispositivo.
