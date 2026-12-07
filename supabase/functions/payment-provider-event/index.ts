@@ -2,6 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const jsonHeaders = { "content-type": "application/json; charset=utf-8" };
+const MAX_BODY_BYTES = 16_384;
 
 function safeEqual(a: string, b: string): boolean {
   const encoder = new TextEncoder();
@@ -17,6 +18,11 @@ function safeEqual(a: string, b: string): boolean {
 
 function respond(status: number, body: Record<string, unknown>) {
   return new Response(JSON.stringify(body), { status, headers: jsonHeaders });
+}
+
+function boundedString(value: unknown, maxLength: number, allowNull = false): value is string | null {
+  if (value === null && allowNull) return true;
+  return typeof value === "string" && value.trim().length > 0 && value.length <= maxLength;
 }
 
 Deno.serve(async (req: Request) => {
@@ -35,12 +41,16 @@ Deno.serve(async (req: Request) => {
   }
 
   const declaredLength = Number(req.headers.get("content-length") ?? "0");
-  if (declaredLength > 16384) return respond(413, { error: "Event payload too large" });
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) {
+    return respond(413, { error: "Event payload too large" });
+  }
 
   let body: Record<string, unknown>;
   try {
     const rawBody = await req.text();
-    if (rawBody.length > 16384) return respond(413, { error: "Event payload too large" });
+    if (new TextEncoder().encode(rawBody).byteLength > MAX_BODY_BYTES) {
+      return respond(413, { error: "Event payload too large" });
+    }
     const parsed: unknown = JSON.parse(rawBody);
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
       return respond(400, { error: "Invalid event object" });
@@ -61,17 +71,15 @@ Deno.serve(async (req: Request) => {
 
   if (
     provider !== "mpesa" ||
-    typeof providerEventId !== "string" || !providerEventId.trim() ||
-    typeof internalReference !== "string" || !internalReference.trim() ||
+    !boundedString(providerEventId, 256) ||
+    !boundedString(internalReference, 160) ||
     typeof status !== "string" ||
     !["pending", "succeeded", "failed", "expired", "reversed"].includes(status) ||
     typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0 ||
-    (providerTransactionId !== null && providerTransactionId !== undefined &&
-      typeof providerTransactionId !== "string") ||
-    (externalReference !== null && externalReference !== undefined &&
-      typeof externalReference !== "string") ||
-    (failureCode !== null && failureCode !== undefined &&
-      typeof failureCode !== "string")
+    !(providerTransactionId === undefined || providerTransactionId === null || boundedString(providerTransactionId, 256)) ||
+    !(externalReference === undefined || externalReference === null || boundedString(externalReference, 256)) ||
+    !(failureCode === undefined || failureCode === null || boundedString(failureCode, 128)) ||
+    (["succeeded", "reversed"].includes(status) && !boundedString(providerTransactionId, 256))
   ) {
     return respond(400, { error: "Invalid provider event fields" });
   }
