@@ -70,8 +70,8 @@ returns boolean
 language sql
 stable
 security definer
-set search_path = public, pg_temp
-as $$
+set search_path = ''
+as $
   select exists (
     select 1 from public.organization_memberships m
     where m.organization_id = p_organization_id
@@ -81,10 +81,10 @@ as $$
   );
 $$;
 
-revoke all on function public.is_org_member(uuid) from public;
-revoke all on function private.has_org_role(uuid, public.organization_role[]) from public;
-grant execute on function public.is_org_member(uuid) to authenticated;
-grant execute on function public.has_org_role(uuid, public.organization_role[]) to authenticated;
+revoke all on function private.is_org_member(uuid) from public, anon;
+revoke all on function private.has_org_role(uuid, public.organization_role[]) from public, anon;
+grant execute on function private.is_org_member(uuid) to authenticated;
+grant execute on function private.has_org_role(uuid, public.organization_role[]) to authenticated;
 
 create or replace function public.handle_new_auth_user()
 returns trigger
@@ -261,7 +261,7 @@ begin
   if not found then raise exception 'Journal entry not found'; end if;
   if v_entry.status <> 'draft' then raise exception 'Only draft entries can be posted'; end if;
   if v_entry.scope = 'organization'
-     and not public.has_org_role(v_entry.organization_id,
+     and not private.has_org_role(v_entry.organization_id,
        array['owner','admin','finance']::public.organization_role[]) then
     raise exception 'Insufficient permission to post this entry';
   end if;
@@ -377,68 +377,68 @@ create policy "profiles_update_self" on public.profiles
   for update to authenticated using (id = auth.uid()) with check (id = auth.uid());
 
 create policy "organizations_select_member" on public.organizations
-  for select to authenticated using (public.is_org_member(id));
+  for select to authenticated using (private.is_org_member(id));
 create policy "organizations_insert_owner" on public.organizations
   for insert to authenticated with check (owner_user_id = auth.uid());
 create policy "organizations_update_admin" on public.organizations
-  for update to authenticated using (public.has_org_role(id, array['owner','admin']::public.organization_role[]))
-  with check (public.has_org_role(id, array['owner','admin']::public.organization_role[]));
+  for update to authenticated using (private.has_org_role(id, array['owner','admin']::public.organization_role[]))
+  with check (private.has_org_role(id, array['owner','admin']::public.organization_role[]));
 
 create policy "memberships_select_org" on public.organization_memberships
-  for select to authenticated using (public.is_org_member(organization_id));
+  for select to authenticated using (private.is_org_member(organization_id));
 create policy "memberships_manage_admin" on public.organization_memberships
   for all to authenticated
-  using (public.has_org_role(organization_id, array['owner','admin']::public.organization_role[]))
-  with check (public.has_org_role(organization_id, array['owner','admin']::public.organization_role[]));
+  using (private.has_org_role(organization_id, array['owner','admin']::public.organization_role[]))
+  with check (private.has_org_role(organization_id, array['owner','admin']::public.organization_role[]));
 
 create policy "ledger_accounts_select_org" on public.ledger_accounts
   for select to authenticated using (
-    scope = 'organization' and public.is_org_member(organization_id)
+    scope = 'organization' and private.is_org_member(organization_id)
   );
 create policy "journal_entries_select_org" on public.journal_entries
   for select to authenticated using (
-    scope = 'organization' and public.is_org_member(organization_id)
+    scope = 'organization' and private.is_org_member(organization_id)
   );
 create policy "journal_entries_insert_finance" on public.journal_entries
   for insert to authenticated with check (
-    scope = 'organization' and public.has_org_role(organization_id, array['owner','admin','finance']::public.organization_role[])
+    scope = 'organization' and private.has_org_role(organization_id, array['owner','admin','finance']::public.organization_role[])
   );
 create policy "journal_lines_select_org" on public.journal_lines
   for select to authenticated using (
     exists (select 1 from public.journal_entries e
       where e.id = journal_entry_id and e.scope = 'organization'
-      and public.is_org_member(e.organization_id))
+      and private.is_org_member(e.organization_id))
   );
 create policy "journal_lines_insert_draft_finance" on public.journal_lines
   for insert to authenticated with check (
     exists (select 1 from public.journal_entries e
       where e.id = journal_entry_id and e.status = 'draft'
       and e.scope = 'organization'
-      and public.has_org_role(e.organization_id, array['owner','admin','finance']::public.organization_role[]))
+      and private.has_org_role(e.organization_id, array['owner','admin','finance']::public.organization_role[]))
   );
 
 create policy "beneficiaries_org_access" on public.payment_beneficiaries
   for all to authenticated
-  using (public.is_org_member(organization_id))
-  with check (public.has_org_role(organization_id, array['owner','admin','finance']::public.organization_role[]));
+  using (private.is_org_member(organization_id))
+  with check (private.has_org_role(organization_id, array['owner','admin','finance']::public.organization_role[]));
 
 create policy "payments_select_org" on public.payment_transactions
   for select to authenticated using (
-    organization_id is not null and public.is_org_member(organization_id)
+    organization_id is not null and private.is_org_member(organization_id)
   );
 create policy "payments_insert_finance" on public.payment_transactions
   for insert to authenticated with check (
-    organization_id is not null and public.has_org_role(organization_id, array['owner','admin','finance']::public.organization_role[])
+    organization_id is not null and private.has_org_role(organization_id, array['owner','admin','finance']::public.organization_role[])
   );
 
 create policy "plans_read_active" on public.subscription_plans
   for select to authenticated using (is_active);
 create policy "subscriptions_read_org" on public.subscriptions
-  for select to authenticated using (public.is_org_member(organization_id));
+  for select to authenticated using (private.is_org_member(organization_id));
 create policy "subscription_payments_read_org" on public.subscription_payments
   for select to authenticated using (
     exists (select 1 from public.subscriptions s
-      where s.id = subscription_id and public.is_org_member(s.organization_id))
+      where s.id = subscription_id and private.is_org_member(s.organization_id))
   );
 
 -- The client cannot change provider outcomes or post ledger entries directly.
