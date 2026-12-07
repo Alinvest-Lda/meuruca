@@ -104,8 +104,21 @@ begin
     raise exception 'Payment mapping accounts must be distinct, active accounts of the same organization';
   end if;
 
+  if new.purpose_code in ('trip_income','delivery_income','vehicle_rental_income','other_income') then
+    if v_debit.account_type <> 'asset' or v_credit.account_type <> 'income' then
+      raise exception 'Income mapping requires an asset debit account and income credit account';
+    end if;
+  elsif v_debit.account_type not in ('expense','liability')
+     or v_credit.account_type <> 'asset' then
+    raise exception 'Payout mapping requires an expense/liability debit account and asset credit account';
+  end if;
+
   new.updated_at := now();
   if tg_op = 'UPDATE' then
+    if new.organization_id is distinct from old.organization_id
+       or new.created_by is distinct from old.created_by then
+      raise exception 'Payment mapping organization and creator are immutable';
+    end if;
     new.updated_by := coalesce(auth.uid(), old.updated_by);
   end if;
   return new;
