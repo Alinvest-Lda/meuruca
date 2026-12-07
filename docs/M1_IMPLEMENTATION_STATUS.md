@@ -1,6 +1,6 @@
 # Registo de implementação M1 — 08 Dezembro 2026
 
-<small>Fecho estimado M1: **40%** — cálculo ponderado por critérios de aceitação. Mantido até validação dos últimos blocos.</small>
+<small>Fecho estimado M1: **41%** — cálculo ponderado por critérios de aceitação. A evolução de pagamentos está implementada no repositório, mas ainda aguarda validação automatizada e aplicação controlada da migration.</small>
 
 ## Painel de fecho M1
 
@@ -11,13 +11,13 @@
 | Isolamento multi-tenant e RLS | 15% | 50% | 7,5% |
 | Ledger equilibrado e histórico imutável | 15% | 45% | 6,8% |
 | Subscrição validada no backend | 10% | 65% | 6,5% |
-| Pagamentos com idempotência e estados | 15% | 35% | 5,3% |
+| Pagamentos com idempotência e estados | 15% | 42% | 6,3% |
 | Persistência offline e sincronização | 10% | 25% | 2,5% |
 | Segredos e configuração segura | 5% | 80% | 4,0% |
 | Testes, documentação e evidência integrada | 10% | 25% | 2,5% |
-| **Total** | **100%** |  | **40,4% ≈ 40%** |
+| **Total** | **100%** |  | **41,4% ≈ 41%** |
 
-O subcritério de pagamentos evoluiu com a implementação da regra de ciclo de vida na base de dados e alinhamento da máquina de estados. O total continua arredondado a 40%; a validação automatizada e a aplicação da migration ainda não foram concluídas.
+O subcritério de pagamentos evoluiu com a persistência remota idempotente, fingerprint SHA-256 do pedido, verificação do beneficiário na mesma organização e trilho de auditoria append-only. O total está arredondado a 41%; a migration ainda não foi aplicada e a validação automatizada continua pendente.
 
 ## Trabalho implementado
 - Expo Router + React Native + TypeScript, Android-first, com exportação Web.
@@ -28,7 +28,7 @@ O subcritério de pagamentos evoluiu com a implementação da regra de ciclo de 
 - RPC `check_subscription_access` e Edge Function `subscription-access` com JWT obrigatório, período activo, tolerância de cinco dias e modo restrito.
 - Verificação de privilégios: anon não executa o gate; authenticated e service_role podem. 11/11 tabelas centrais com RLS activo.
 - Máquina de estados e simulador M-Pesa para C2B collection e B2C payout; sem chamadas reais à Vodacom.
-- Migration de ciclo de vida dos pagamentos preparada em `20261208000100_m1_payment_lifecycle.sql`: resultados do provedor escritos apenas pelo backend confiável, campos de pedido imutáveis, transições de estado validadas, referências de provedor únicas e registos não elimináveis.
+- Migration de ciclo de vida dos pagamentos preparada em `20261208000100_m1_payment_lifecycle.sql`: resultados do provedor escritos apenas pelo backend confiável, campos de pedido imutáveis, transições de estado validadas, referências de provedor únicas e registos não elimináveis.\n- Migration `20261208000200_m1_payment_idempotency_events.sql`: RPC `create_payment_request` exclusiva de `service_role`, fingerprint SHA-256 dos campos imutáveis, repetição da mesma chave/conteúdo devolve a transacção existente e reutilização da chave com conteúdo diferente é rejeitada. Beneficiário validado contra a organização.\n- Histórico append-only de criação, mudanças de estado e actualizações do resultado do provedor em `payment_transaction_events`; a função de criação apenas persiste o pedido em `created`, sem iniciar operação na Vodacom.
 - Máquina de estados TypeScript alinhada com o caso de resposta ambígua no início do pedido: `indeterminate` é preservado para reconciliação e nunca deve originar repetição cega.
 - Testes unitários para transições, estados terminais, MSISDN, montante e idempotência de entrada do simulador.
 - Fila SQLite local com idempotência, consultas por organização, estados, tentativas e recuperação de operações abandonadas. Reutilização de chave com organização/tipo/payload diferente é rejeitada; claim e transições condicionais.
@@ -40,13 +40,13 @@ Project ref: `felyxaphbospeubunieb`.
 - Edge Function `subscription-access` activa, versão 2, com verificação JWT.
 - 11 tabelas centrais com RLS activo.
 - Gate aplicado e privilégios verificados por catálogo SQL; falta exercício end-to-end com utilizadores reais e organizações de teste.
-- A nova migration de ciclo de vida de pagamentos está apenas no repositório; ainda não foi aplicada ao banco.
+- As migrations de ciclo de vida e idempotência de pagamentos estão apenas no repositório; ainda não foram aplicadas ao banco. A extensão pgcrypto está instalada no schema `extensions` e os campos usados pelo trigger de ciclo de vida foram confirmados no catálogo da base actual. A validação funcional das migrations continua pendente.
 
 ## CI e validação
 - Commit `358b376`: `npm install`, `npm run typecheck` e `npm run build:web` aprovados.
 - Execução `47930959317` falhou no typecheck porque faltavam tipos globais Jest e ficheiros Deno de Edge Functions estavam incluídos no TypeScript Expo.
 - Correcção aplicada: adicionado `@types/jest`; tsconfig limitado a `app/` e `src/`, excluindo funções Deno e testes SQL.
-- A execução `47931560052` foi cancelada durante `npm install` por novo push; não existe ainda CI verde no código mais recente. O workflow executa typecheck → testes unitários → build Web. Não considerar os testes aprovados até execução concluída.
+- A execução `47931560052` foi cancelada durante `npm install` por novo push. A execução `47933049794` (commit `b855511`) está em curso: `npm install` ainda não terminou; typecheck, testes e build aguardam. Não existe ainda CI verde no código mais recente. O workflow executa typecheck → testes unitários → build Web. Não considerar os testes aprovados até execução concluída.
 - O CI reportou 40 vulnerabilidades transitivas (34 moderate e 6 high). Analisar antes de actualizar dependências; não executar `npm audit fix --force` sem revisão de compatibilidade.
 - O preview Vercel READY conhecido é do commit `358b376`, não representa os commits mais recentes.
 - Auth/onboarding ainda precisam de validação end-to-end com variáveis configuradas e utilizador de teste.
@@ -67,5 +67,5 @@ Project ref: `felyxaphbospeubunieb`.
 3. Executar o smoke SQL numa base descartável e corrigir eventuais falhas.
 4. Completar Auth → organização → membership com teste integrado.
 5. Aplicar o gate de subscrição em cada endpoint/RPC protegido.
-6. Implementar persistência remota idempotente, callbacks e reconciliação em ambiente simulado.
-7. Integrar a fila SQLite com comandos operacionais e sincronizador seguro; executar build Android e testes em dispositivo.
+6. Validar as migrations de ciclo de vida/idempotência e testar repetição de chave, conflito de payload, histórico e transições.\n7. Implementar callbacks autenticados e reconciliação em ambiente simulado.
+8. Integrar a fila SQLite com comandos operacionais e sincronizador seguro; executar build Android e testes em dispositivo.
