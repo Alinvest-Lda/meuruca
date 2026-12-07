@@ -420,6 +420,22 @@ $$;
 revoke all on function private.can_access_fleet_vehicle(uuid,uuid) from public, anon;
 grant execute on function private.can_access_fleet_vehicle(uuid,uuid) to authenticated;
 
+-- Every direct client read/write of fleet data is subject to the server-side
+-- subscription decision. Billing/support/essential access remains separate.
+create or replace function private.has_fleet_app_access(p_organization_id uuid)
+returns boolean
+language sql
+stable
+set search_path = ''
+as $
+  select coalesce(
+    (public.check_subscription_access(p_organization_id, 'app')->>'allowed')::boolean,
+    false
+  );
+$;
+revoke all on function private.has_fleet_app_access(uuid) from public, anon;
+grant execute on function private.has_fleet_app_access(uuid) to authenticated;
+
 alter table public.fleet_vehicles enable row level security;
 alter table public.fleet_drivers enable row level security;
 alter table public.fleet_vehicle_assignments enable row level security;
@@ -436,52 +452,60 @@ grant all on public.fleet_vehicles, public.fleet_drivers, public.fleet_vehicle_a
 
 create policy fleet_vehicles_read on public.fleet_vehicles
   for select to authenticated
-  using (private.can_access_fleet_vehicle(organization_id,id));
+  using (private.has_fleet_app_access(organization_id) and private.can_access_fleet_vehicle(organization_id,id));
 create policy fleet_vehicles_manage on public.fleet_vehicles
   for all to authenticated
-  using (private.has_org_role(organization_id,array['owner','admin','manager']::public.organization_role[]))
-  with check (private.has_org_role(organization_id,array['owner','admin','manager']::public.organization_role[]));
+  using (private.has_fleet_app_access(organization_id) and private.has_org_role(organization_id,array['owner','admin','manager']::public.organization_role[]))
+  with check (private.has_fleet_app_access(organization_id) and private.has_org_role(organization_id,array['owner','admin','manager']::public.organization_role[]));
 
 create policy fleet_drivers_read on public.fleet_drivers
   for select to authenticated
   using (
-    private.has_org_role(organization_id,array['owner','admin','finance','manager']::public.organization_role[])
-    or exists (
+    private.has_fleet_app_access(organization_id)
+    and (
+      private.has_org_role(organization_id,array['owner','admin','finance','manager']::public.organization_role[])
+      or exists (
       select 1 from public.organization_memberships m
       where m.organization_id = fleet_drivers.organization_id
         and m.user_id = auth.uid()
         and m.role = 'driver'
         and m.is_active
         and fleet_drivers.user_id = auth.uid()
+      )
     )
   );
 create policy fleet_drivers_manage on public.fleet_drivers
   for all to authenticated
-  using (private.has_org_role(organization_id,array['owner','admin','manager']::public.organization_role[]))
-  with check (private.has_org_role(organization_id,array['owner','admin','manager']::public.organization_role[]));
+  using (private.has_fleet_app_access(organization_id) and private.has_org_role(organization_id,array['owner','admin','manager']::public.organization_role[]))
+  with check (private.has_fleet_app_access(organization_id) and private.has_org_role(organization_id,array['owner','admin','manager']::public.organization_role[]));
 
 create policy fleet_assignments_read on public.fleet_vehicle_assignments
   for select to authenticated
   using (
-    private.has_org_role(organization_id,array['owner','admin','finance','manager']::public.organization_role[])
-    or exists (
+    private.has_fleet_app_access(organization_id)
+    and (
+      private.has_org_role(organization_id,array['owner','admin','finance','manager']::public.organization_role[])
+      or exists (
       select 1 from public.fleet_drivers d
       join public.organization_memberships m on m.organization_id = d.organization_id
         and m.user_id = d.user_id and m.role = 'driver' and m.is_active
       where d.id = driver_id and d.organization_id = fleet_vehicle_assignments.organization_id
         and d.user_id = auth.uid() and d.status = 'active'
+      )
     )
   );
 create policy fleet_assignments_manage on public.fleet_vehicle_assignments
   for all to authenticated
-  using (private.has_org_role(organization_id,array['owner','admin','manager']::public.organization_role[]))
-  with check (private.has_org_role(organization_id,array['owner','admin','manager']::public.organization_role[]));
+  using (private.has_fleet_app_access(organization_id) and private.has_org_role(organization_id,array['owner','admin','manager']::public.organization_role[]))
+  with check (private.has_fleet_app_access(organization_id) and private.has_org_role(organization_id,array['owner','admin','manager']::public.organization_role[]));
 
 create policy fleet_activities_read on public.fleet_activities
   for select to authenticated
   using (
-    private.has_org_role(organization_id,array['owner','admin','finance','manager']::public.organization_role[])
-    or exists (
+    private.has_fleet_app_access(organization_id)
+    and (
+      private.has_org_role(organization_id,array['owner','admin','finance','manager']::public.organization_role[])
+      or exists (
       select 1 from public.fleet_drivers d
       join public.organization_memberships m on m.organization_id = d.organization_id
         and m.user_id = d.user_id and m.role = 'driver' and m.is_active
@@ -491,16 +515,16 @@ create policy fleet_activities_read on public.fleet_activities
   );
 create policy fleet_activities_manage on public.fleet_activities
   for all to authenticated
-  using (private.has_org_role(organization_id,array['owner','admin','manager']::public.organization_role[]))
-  with check (private.has_org_role(organization_id,array['owner','admin','manager']::public.organization_role[]));
+  using (private.has_fleet_app_access(organization_id) and private.has_org_role(organization_id,array['owner','admin','manager']::public.organization_role[]))
+  with check (private.has_fleet_app_access(organization_id) and private.has_org_role(organization_id,array['owner','admin','manager']::public.organization_role[]));
 
 create policy fleet_financial_read on public.fleet_financial_attributions
   for select to authenticated
-  using (private.has_org_role(organization_id,array['owner','admin','finance','manager']::public.organization_role[]));
+  using (private.has_fleet_app_access(organization_id) and private.has_org_role(organization_id,array['owner','admin','finance','manager']::public.organization_role[]));
 create policy fleet_financial_manage on public.fleet_financial_attributions
   for all to authenticated
-  using (private.has_org_role(organization_id,array['owner','admin','finance']::public.organization_role[]))
-  with check (private.has_org_role(organization_id,array['owner','admin','finance']::public.organization_role[]));
+  using (private.has_fleet_app_access(organization_id) and private.has_org_role(organization_id,array['owner','admin','finance']::public.organization_role[]))
+  with check (private.has_fleet_app_access(organization_id) and private.has_org_role(organization_id,array['owner','admin','finance']::public.organization_role[]));
 
 comment on table public.fleet_vehicles is 'Tenant-scoped fleet vehicle register.';
 comment on table public.fleet_drivers is 'Tenant-scoped driver register; user_id optionally links a driver login.';
