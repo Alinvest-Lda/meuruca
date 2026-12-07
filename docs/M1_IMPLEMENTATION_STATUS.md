@@ -17,7 +17,7 @@
 | Testes, documentação e evidência integrada | 10% | 25% | 2,5% |
 | **Total** | **100%** |  | **39,6% ≈ 40%** |
 
-A classificação parcial reflecte implementação existente mas ainda sem validação integrada. Só aumenta quando o critério tiver evidência de execução; documentação isolada não conta como funcionalidade concluída.
+A percentagem permanece inalterada porque as últimas melhorias de código ainda não foram validadas por execução automatizada. Só aumenta quando existe evidência técnica e funcional.
 
 ## Implementado
 - Expo Router + React Native + TypeScript, Android-first, com exportação Web.
@@ -25,13 +25,13 @@ A classificação parcial reflecte implementação existente mas ainda sem valid
 - Onboarding inicial pós-login: listagem das organizações do utilizador e criação da primeira organização; o trigger da base de dados associa automaticamente o criador como proprietário.
 - Modelo de identidade, organizações, memberships, RLS, ledger de dupla entrada, pagamentos e subscrições.
 - Hardening de memberships, identidade do proprietário, integridade tenant de beneficiários e privilégios SQL.
-- Índices de chaves estrangeiras identificadas.
 - RPC `check_subscription_access` e Edge Function `subscription-access` (JWT obrigatório), com regras server-side para período activo, tolerância de cinco dias e acesso restrito a pagamentos/subscrição/suporte/essenciais.
 - Verificação de privilégios SQL: anon não pode executar o gate; authenticated e service_role podem. 11/11 tabelas centrais com RLS activo.
 - Contrato TypeScript de pagamentos, máquina de estados e adaptador M-Pesa simulado para C2B collection e B2C payout.
-- Testes unitários para transições e simulador; workflow CI actualizado para os executar em cada push/PR.
-- Fila SQLite local em `src/storage/offline-queue.ts`, com chave idempotente, estados pending/processing/synced/failed, tentativas, erros e recuperação de operações processing abandonadas.
-- Contratos e limites offline documentados em `docs/OFFLINE_SYNC.md`.
+- Testes unitários para transições e simulador.
+- Fila SQLite local com estados pending/processing/synced/failed, tentativas, erros e recuperação de operações abandonadas.
+- Reforço da fila: colisão/reutilização da chave idempotente com outra organização, tipo ou payload é rejeitada; aquisição de operação usa UPDATE condicional e confirma se uma única linha foi reclamada.
+- Documentação dos contratos e limites offline em `docs/OFFLINE_SYNC.md`.
 
 ## Estado confirmado no Supabase
 Project ref: `felyxaphbospeubunieb`.
@@ -42,15 +42,14 @@ Project ref: `felyxaphbospeubunieb`.
 
 ## Validação e limitações
 - CI do commit `358b376` concluiu com sucesso: `npm install`, `npm run typecheck` e `npm run build:web`.
-- O workflow foi agora reforçado com `npm test -- --runInBand`; a execução dessa nova etapa ainda está pendente e não é considerada aprovada até o GitHub Actions terminar.
-- O `npm install` do CI reportou 40 vulnerabilidades transitivas (34 moderate e 6 high). É necessário gerar e analisar o relatório de auditoria antes de decidir actualizações; não executar `npm audit fix --force` sem revisão de compatibilidade.
-- O preview Vercel READY conhecido é do commit `358b376`; não representa commits posteriores.
+- O workflow foi actualizado para executar também `npm test -- --runInBand`. Ainda não há execução concluída desse workflow sobre os commits mais recentes; portanto, os novos testes e o reforço offline permanecem por validar.
+- O `npm install` do CI reportou 40 vulnerabilidades transitivas (34 moderate e 6 high). É necessário analisar o relatório antes de decidir actualizações; não executar `npm audit fix --force` sem revisão de compatibilidade.
+- O preview Vercel READY conhecido é do commit `358b376`; não representa os commits posteriores.
 - Auth e onboarding de organização ainda precisam de validação end-to-end com variáveis Expo/Supabase configuradas e teste de criação com utilizador real.
 - O gate de subscrição é um endpoint de avaliação. Cada operação backend protegida tem de o invocar ou aplicar a mesma regra; a UI isoladamente não constitui controlo de acesso.
-- O adaptador M-Pesa é exclusivamente simulado: não chama a Vodacom e não movimenta dinheiro.
-- Ainda não há callbacks reais, reconciliação, nem adaptador real C2B/B2C.
+- O adaptador M-Pesa é exclusivamente simulado: não chama a Vodacom e não movimenta dinheiro. Ainda não há callbacks reais, reconciliação, nem adaptador real C2B/B2C.
 - A máquina de estados está no código, mas a persistência transaccional/idempotente remota e testes automatizados de integração ainda aguardam implementação.
-- A fila SQLite está implementada como camada local, mas não existe ainda sincronizador de rede, integração com formulários operacionais ou resolução de conflitos.
+- A fila SQLite está implementada como camada local, mas não existe ainda sincronizador de rede, integração com formulários operacionais ou resolução de conflitos. Não há backoff nem limite máximo de tentativas.
 - O teste SQL smoke multi-tenant foi executado anteriormente com rollback; a repetição com duas organizações de teste não foi concluída.
 - Build Android, instalação em dispositivo e testes em dispositivo continuam pendentes.
 
@@ -60,7 +59,7 @@ Project ref: `felyxaphbospeubunieb`.
 - Não integrar na `main` nem publicar em produção sem validação e aprovação explícita do M1.
 
 ## Próximos blocos de fecho
-1. Obter CI verde incluindo testes unitários.
+1. Obter CI verde incluindo testes unitários no código mais recente.
 2. Executar testes reais de isolamento com duas organizações e rever invariantes do ledger.
 3. Completar o fluxo Auth → criação/listagem de organização → membership de proprietário.
 4. Integrar o gate de subscrição em cada endpoint/RPC protegido.
