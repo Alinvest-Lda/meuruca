@@ -24,6 +24,8 @@ O subcritério de pagamentos evoluiu com a persistência remota idempotente, fin
 - Autenticação Supabase: login, registo, recuperação de palavra-passe, sessão persistente e logout.
 - Onboarding pós-login: listagem e criação de organizações; trigger de membership do proprietário.
 - Modelo de identidade, organizações, memberships, RLS, ledger de dupla entrada, pagamentos e subscrições.
+- Migration `20261208000800_m1_subscription_auto_provisioning.sql`: provisionamento automático da subscrição na criação de organização, condicionado a um plano activo marcado como predefinido e a uma duração de trial configurada. Não define preço, limite de viaturas nem duração comercial por omissão; sem configuração, o onboarding termina sem subscrição e o gate mantém o acesso à aplicação fechado. Um plano com zero dias de trial cria subscrição suspensa, aguardando activação após pagamento.
+- Teste transaccional `supabase/tests/m1_subscription_provisioning.sql`: valida ausência de subscrição sem plano predefinido, atribuição do plano com trial de sete dias e estado restrito quando o trial é zero. Usa fixtures temporárias e rollback; ainda não executado.
 - Hardening de memberships, identidade do proprietário, integridade tenant de beneficiários e privilégios SQL.
 - RPC `check_subscription_access` e Edge Function `subscription-access` com JWT obrigatório, período activo, tolerância de cinco dias e modo restrito.
 - Verificação de privilégios: anon não executa o gate; authenticated e service_role podem. 11/11 tabelas centrais com RLS activo.
@@ -60,7 +62,7 @@ Project ref: `felyxaphbospeubunieb`.
 - Edge Function `subscription-access` activa, versão 2, com verificação JWT.
 - 11 tabelas centrais com RLS activo.
 - Gate aplicado e privilégios verificados por catálogo SQL; falta exercício end-to-end com utilizadores reais e organizações de teste.
-- As migrations novas `20261208000100` a `20261208000700` (ciclo de vida, idempotência, eventos, posting contabilístico, hardening do gate, mapeamentos por finalidade e fundação operacional da frota) estão apenas no repositório; ainda não foram aplicadas ao banco. A extensão pgcrypto está instalada no schema `extensions` e os campos usados pelo trigger de ciclo de vida foram confirmados no catálogo da base actual. A validação funcional continua pendente.
+- As migrations novas `20261208000100` a `20261208000800` (ciclo de vida, idempotência, eventos, posting contabilístico, hardening do gate, mapeamentos por finalidade, fundação operacional da frota e provisionamento configurável de subscrições) estão apenas no repositório; ainda não foram aplicadas ao banco. A extensão pgcrypto está instalada no schema `extensions` e os campos usados pelo trigger de ciclo de vida foram confirmados no catálogo da base actual. A validação funcional continua pendente.
 
 ## CI e validação
 - O workflow `Meuruca CI` executa `npm install`, `npm run typecheck`, `npm test -- --runInBand` e `npm run build:web`.
@@ -71,7 +73,7 @@ Project ref: `felyxaphbospeubunieb`.
 - O preview Vercel READY conhecido é do commit `358b376`, não representa os commits mais recentes.
 - Auth/onboarding ainda precisam de validação end-to-end com variáveis configuradas e utilizador de teste.
 - O gate de subscrição está integrado nas políticas RLS da frota. Os RPCs e Edge Functions que operem com service_role continuam obrigados a verificar o acesso do utilizador/organização; service_role ignora RLS.
-- Consulta SQL somente de leitura ao projecto Supabase ligado: 0 organizações, 0 planos e 0 subscrições. Não foram aplicadas migrations nem alterados dados. A integração RLS nega o acesso à frota quando não existe subscrição; falta definir/provisionar o plano inicial e o período de trial para que novas organizações recebam acesso sem intervenção manual.
+- Consulta SQL somente de leitura ao projecto Supabase ligado: 0 organizações, 0 planos e 0 subscrições. Não foram aplicadas migrations nem alterados dados. A integração RLS nega o acesso à frota quando não existe subscrição. O mecanismo de provisionamento automático está agora preparado no repositório, mas só cria subscrição depois de a ALINVEST configurar um plano activo predefinido, preço, limite de viaturas e trial_days; estes termos comerciais continuam por decidir.
 - Pagamentos continuam simulados; as migrations e testes SQL aguardam ambiente de desenvolvimento descartável. O receptor de eventos não é webhook directo da Vodacom. O worker depende de adaptador interno HTTPS ainda não configurado e validado.
 - A fila SQLite ainda não tem sincronizador de rede, integração com formulários, backoff nem resolução de conflitos.
 - Build Android, instalação e testes em dispositivo continuam pendentes.
@@ -91,7 +93,7 @@ Project ref: `felyxaphbospeubunieb`.
 7. Configurar e validar o adaptador interno de consulta M-Pesa; executar o worker sem reenvio automático.
 8. Validar em base descartável as migrations `20261208000100` a `20261208000700` e executar todos os smoke SQL financeiros e operacionais.
 9. Configurar e aprovar o plano de contas por organização antes de activar lançamento automático por finalidade.
-10. Definir o plano inicial, limite de viaturas, preço e duração de trial; implementar provisionamento automático de subscrição ao criar organização.
+10. Configurar o plano inicial (preço, limite de viaturas, duração de trial e estado predefinido) e validar o provisionamento automático de subscrição ao criar organização.
 11. Garantir que cada RPC/Edge Function com service_role verifica o gate usando o contexto autenticado do utilizador.
 12. Completar relatórios por actividade e exportação, anexos/comprovativos e edição auditada de movimentos.
 13. Integrar a fila SQLite com comandos operacionais e sincronizador seguro; executar build Android e testes em dispositivo.
