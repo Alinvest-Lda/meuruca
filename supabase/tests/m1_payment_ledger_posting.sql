@@ -15,16 +15,10 @@ values ('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
         'M1 Ledger Posting Test Org',
         '55555555-5555-4555-8555-555555555555');
 
-insert into public.organizations(id,name,owner_user_id)
-values ('ffffffff-ffff-4fff-8fff-ffffffffffff',
-        'M1 Ledger Foreign Org',
-        '55555555-5555-4555-8555-555555555555');
-
 insert into public.ledger_accounts(id,scope,organization_id,code,name,account_type)
 values
 ('eeeeeeee-0001-4000-8000-000000000001','organization','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','1101','M-Pesa a receber','asset'),
-('eeeeeeee-0001-4000-8000-000000000002','organization','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','4101','Receitas de serviços','income'),
-('ffffffff-0001-4000-8000-000000000001','organization','ffffffff-ffff-4fff-8fff-ffffffffffff','1101','Conta de outra organização','asset');
+('eeeeeeee-0001-4000-8000-000000000002','organization','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','4101','Receitas de serviços','income');
 
 set local role service_role;
 select set_config('request.jwt.claim.role','service_role',true);
@@ -37,7 +31,7 @@ insert into public.payment_account_mappings(
   'eeeeeeee-0001-4000-8000-000000000002'
 );
 
-do $
+do $$
 declare
   v_payment record;
   v_event record;
@@ -71,10 +65,8 @@ begin
   select * into v_posting
   from public.post_confirmed_payment_by_purpose(
     v_payment.payment_transaction_id,
-    'eeeeeeee-0001-4000-8000-000000000001',
-    'eeeeeeee-0001-4000-8000-000000000002',
-    'Cobrança confirmada - teste de integração',
-    'trip_income'
+    'trip_income',
+    'Cobrança confirmada - teste de integração'
   );
 
   if v_posting.reused then
@@ -84,10 +76,8 @@ begin
   select * into v_replay
   from public.post_confirmed_payment_by_purpose(
     v_payment.payment_transaction_id,
-    'eeeeeeee-0001-4000-8000-000000000001',
-    'eeeeeeee-0001-4000-8000-000000000002',
-    'Cobrança confirmada - teste de integração',
-    'trip_income'
+    'trip_income',
+    'Cobrança confirmada - teste de integração'
   );
 
   if not v_replay.reused or v_replay.journal_entry_id <> v_posting.journal_entry_id then
@@ -117,11 +107,13 @@ begin
     'mpesa','collection',200,'M1-LEDGER-PENDING-TEST','m1-ledger-pending-key',
     null,'55555555-5555-4555-8555-555555555555','258841234567'
   );
+
   select * into v_pending_event
   from public.apply_payment_provider_event(
     'mpesa','evt-m1-ledger-pending','M1-LEDGER-PENDING-TEST',
     'SIM-M1-LEDGER-PENDING','pending',200,'EXT-M1-LEDGER-PENDING',null
   );
+
   v_rejected := false;
   begin
     perform * from public.post_confirmed_payment_by_purpose(
@@ -135,25 +127,24 @@ begin
     raise exception 'A pending payment was posted to the ledger';
   end if;
 
-  -- Even a confirmed payment cannot use another tenant's ledger account.
+  -- Confirmed payment posting cannot be replayed under a different purpose.
   select * into v_success_event
   from public.apply_payment_provider_event(
     'mpesa','evt-m1-ledger-pending-success','M1-LEDGER-PENDING-TEST',
     'SIM-M1-LEDGER-PENDING','succeeded',200,'EXT-M1-LEDGER-PENDING',null
   );
+
   v_rejected := false;
   begin
     perform * from public.post_confirmed_payment_by_purpose(
-      v_pending.payment_transaction_id,
-      'ffffffff-0001-4000-8000-000000000001',
-      'eeeeeeee-0001-4000-8000-000000000002',
-      'Tentativa de lançamento entre organizações',
-      'trip_income'
+      v_payment.payment_transaction_id,
+      'delivery_income',
+      'Tentativa de reclassificação'
     );
   exception when others then v_rejected := true;
   end;
   if not v_rejected then
-    raise exception 'A cross-tenant ledger account was accepted';
+    raise exception 'A posted payment was reclassified under a different purpose';
   end if;
 end $$;
 
