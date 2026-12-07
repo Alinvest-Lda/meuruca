@@ -1,0 +1,7 @@
+project_id = "meuruca"
+
+# This ingress is protected by a separately provisioned gateway token.
+# It is not a direct Vodacom webhook until Vodacom's callback authentication
+# contract is confirmed and implemented.
+[functions.payment-provider-event]
+verify_jwt = false
