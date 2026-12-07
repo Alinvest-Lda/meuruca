@@ -34,6 +34,9 @@ O subcritério de pagamentos evoluiu com a persistência remota idempotente, fin
 - Migration `20261208000300_m1_provider_events_reconciliation.sql`: RPC idempotente `apply_payment_provider_event`, deduplicação por identificador do evento, fingerprint do payload, validação de referência/valor/transacção e fila SQL de pagamentos pendentes/indeterminados para reconciliação backend.
 - Edge Function `payment-provider-event`: receptor protegido por segredo próprio de gateway, sem expor a service role. É um endpoint de integração interna e ainda não um webhook directo da Vodacom; a autenticação e formato oficiais do provedor continuam por confirmar.
 - Teste SQL `supabase/tests/m1_provider_events_reconciliation.sql`: replay, payload divergente, montante/referência incompatíveis, confirmação e histórico. Preparado para base descartável, ainda não executado.
+- Edge Function `payment-reconciliation-worker`: consulta uma API adaptadora interna HTTPS, valida o valor e as referências, aplica apenas mudanças de estado confirmadas e não repete cobranças/desembolsos. Exige tokens de worker/adaptador; não está operacional até existir adaptador real validado.
+- Migration `20261208000400_m1_payment_ledger_posting.sql`: tabela de ligação pagamento-lançamento e RPC `post_confirmed_payment_to_ledger`, idempotente, limitada a pagamentos `succeeded`, contas activas da mesma organização e lançamento equilibrado. As contas de débito/crédito são fornecidas explicitamente pelo backend, sem pressupor receita/despesa.
+- Teste SQL `supabase/tests/m1_payment_ledger_posting.sql`: confirmação, lançamento de dupla entrada, repetição e prevenção de duplicação. Preparado, ainda não executado.
 - Máquina de estados TypeScript alinhada com o caso de resposta ambígua no início do pedido: `indeterminate` é preservado para reconciliação e nunca deve originar repetição cega.
 - Testes unitários para transições, estados terminais, MSISDN, montante e idempotência de entrada do simulador.
 - Fila SQLite local com idempotência, consultas por organização, estados, tentativas e recuperação de operações abandonadas. Reutilização de chave com organização/tipo/payload diferente é rejeitada; claim e transições condicionais.
@@ -56,9 +59,9 @@ Project ref: `felyxaphbospeubunieb`.
 - O preview Vercel READY conhecido é do commit `358b376`, não representa os commits mais recentes.
 - Auth/onboarding ainda precisam de validação end-to-end com variáveis configuradas e utilizador de teste.
 - O gate tem de ser aplicado em cada operação backend protegida; a UI não é controlo de acesso.
-- Pagamentos continuam simulados; a persistência remota, aplicação idempotente de eventos e selecção de candidatos de reconciliação estão preparadas no repositório, mas aguardam migrations/testes num ambiente de desenvolvimento. O receptor de eventos exige `MEURUCA_PAYMENT_EVENT_GATEWAY_TOKEN`; não deve ser tratado como webhook directo da Vodacom. Não existe ainda consulta automática ao provedor nem adaptador C2B/B2C real.
+- Pagamentos continuam simulados; a persistência remota, aplicação idempotente de eventos e selecção de candidatos de reconciliação estão preparadas no repositório, mas aguardam migrations/testes num ambiente de desenvolvimento. O receptor de eventos exige `MEURUCA_PAYMENT_EVENT_GATEWAY_TOKEN`; não deve ser tratado como webhook directo da Vodacom. O worker de reconciliação está preparado, mas depende de um adaptador interno HTTPS ainda não configurado e validado. Não existe ainda consulta real ao provedor nem adaptador C2B/B2C de produção.
 - A fila SQLite ainda não tem sincronizador de rede, integração com formulários, backoff nem resolução de conflitos.
-- Os smoke SQL multi-tenant, idempotência e eventos/reconciliação estão preparados, mas ainda não foram executados. Nenhuma das migrations de pagamentos foi aplicada ao projecto Supabase.
+- Os smoke SQL multi-tenant, idempotência e eventos/reconciliação estão preparados, mas ainda não foram executados. Nenhuma das migrations de pagamentos (20261208000100 a 20261208000400) foi aplicada ao projecto Supabase.
 - Build Android, instalação e testes em dispositivo continuam pendentes.
 
 ## Segurança e operação
@@ -73,5 +76,6 @@ Project ref: `felyxaphbospeubunieb`.
 4. Completar Auth → organização → membership com teste integrado.
 5. Aplicar o gate de subscrição em cada endpoint/RPC protegido.
 6. Aplicar as migrations de pagamentos numa base descartável e executar os três smoke SQL, corrigindo falhas.
-7. Validar o receptor de gateway e implementar worker de consulta de estado sem reenvio automático.
+7. Configurar e validar o adaptador interno de consulta M-Pesa; executar o worker sem reenvio automático.
+8. Definir classificação contabilística e mapeamentos aprovados antes de chamar a RPC de lançamento no ledger.
 8. Integrar a fila SQLite com comandos operacionais e sincronizador seguro; executar build Android e testes em dispositivo.
