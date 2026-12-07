@@ -43,6 +43,10 @@ O subcritério de pagamentos evoluiu com a persistência remota idempotente, fin
 - Testes unitários para transições, estados terminais, MSISDN, montante e idempotência de entrada do simulador.
 - Fila SQLite local com idempotência, consultas por organização, estados, tentativas e recuperação de operações abandonadas. Reutilização de chave com organização/tipo/payload diferente é rejeitada; claim e transições condicionais.
 - Smoke SQL multi-tenant/ledger expandido para testar leitura entre duas organizações, referência cruzada de conta, bloqueio de posting pelo cliente, rejeição de lançamento desequilibrado e imutabilidade após posting. O teste é transaccional e termina em rollback.
+- M2 — migration `20261208000700_m2_fleet_operations_foundation.sql`: registo multi-tenant de viaturas e motoristas, afectações exclusivas, actividades (viagens, entregas, aluguer, transporte privado e outras) e leituras de odómetro.
+- M2 — `fleet_financial_attributions`: associação de receitas/despesas a viatura, motorista e actividade. Pagamentos electrónicos exigem estado `succeeded`, mesma organização, montante integral, direcção compatível e lançamento contabilístico com a mesma finalidade. Um pagamento só pode ser atribuído uma vez.
+- M2 — segurança e auditoria: RLS por organização; motorista ligado a utilizador só consulta a sua própria ficha, afectações e actividades atribuídas; dados financeiros não podem ser apagados nem alterados, apenas anulados com motivo e actor registados.
+- Teste SQL `supabase/tests/m2_fleet_operations.sql`: cenário de viagem C2B com lançamento no ledger e atribuição financeira à viatura/motorista/actividade, rejeição de referências entre organizações e de montantes divergentes, e anulação auditada. Preparado para base descartável; ainda não executado.
 
 ## Estado confirmado no Supabase
 Project ref: `felyxaphbospeubunieb`.
@@ -50,7 +54,7 @@ Project ref: `felyxaphbospeubunieb`.
 - Edge Function `subscription-access` activa, versão 2, com verificação JWT.
 - 11 tabelas centrais com RLS activo.
 - Gate aplicado e privilégios verificados por catálogo SQL; falta exercício end-to-end com utilizadores reais e organizações de teste.
-- As migrations novas `20261208000100` a `20261208000600` (ciclo de vida, idempotência, eventos, posting contabilístico, hardening do gate e mapeamentos por finalidade) estão apenas no repositório; ainda não foram aplicadas ao banco. A extensão pgcrypto está instalada no schema `extensions` e os campos usados pelo trigger de ciclo de vida foram confirmados no catálogo da base actual. A validação funcional continua pendente.
+- As migrations novas `20261208000100` a `20261208000700` (ciclo de vida, idempotência, eventos, posting contabilístico, hardening do gate, mapeamentos por finalidade e fundação operacional da frota) estão apenas no repositório; ainda não foram aplicadas ao banco. A extensão pgcrypto está instalada no schema `extensions` e os campos usados pelo trigger de ciclo de vida foram confirmados no catálogo da base actual. A validação funcional continua pendente.
 
 ## CI e validação
 - O workflow `Meuruca CI` executa `npm install`, `npm run typecheck`, `npm test -- --runInBand` e `npm run build:web`.
@@ -77,6 +81,8 @@ Project ref: `felyxaphbospeubunieb`.
 5. Aplicar o gate de subscrição em cada endpoint/RPC protegido.
 6. Aplicar as migrations de pagamentos numa base descartável e executar os três smoke SQL, corrigindo falhas.
 7. Configurar e validar o adaptador interno de consulta M-Pesa; executar o worker sem reenvio automático.
-8. Validar em base descartável as migrations `20261208000100` a `20261208000600` e executar os smoke SQL de pagamentos, reconciliação, posting e mapeamento.
+8. Validar em base descartável as migrations `20261208000100` a `20261208000700` e executar todos os smoke SQL financeiros e operacionais.
 9. Configurar e aprovar o plano de contas por organização antes de activar lançamento automático por finalidade.
-10. Integrar a fila SQLite com comandos operacionais e sincronizador seguro; executar build Android e testes em dispositivo.
+10. Construir os serviços e ecrãs de viaturas, motoristas, afectações e actividades, incluindo estados e validações.
+11. Criar relatórios de receitas, custos e resultado por viatura, motorista e período, excluindo registos anulados.
+12. Integrar a fila SQLite com comandos operacionais e sincronizador seguro; executar build Android e testes em dispositivo.
