@@ -239,7 +239,7 @@ begin
           and a.vehicle_id = new.vehicle_id
           and a.driver_id = new.driver_id
           and a.started_at <= coalesce(new.started_at, now())
-          and (a.ended_at is null or a.ended_at >= coalesce(new.completed_at, new.started_at, now()))
+          and (a.ended_at is null or a.ended_at >= coalesce(new.started_at, now()))
       ) into v_assignment_ok;
       if not v_assignment_ok then
         raise exception 'Activity driver must have an active assignment to the vehicle';
