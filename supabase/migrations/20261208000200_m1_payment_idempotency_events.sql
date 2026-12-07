@@ -229,3 +229,22 @@ grant execute on function public.create_payment_request(
 comment on function public.create_payment_request(
   uuid, public.payment_provider, public.payment_direction, numeric, text, text, uuid, uuid
 ) is 'Creates an idempotent payment request for trusted backend use; never initiates a provider call.';
+
+-- Request fingerprints are immutable after creation, including for backend callers.
+create or replace function public.guard_payment_request_fingerprint()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if new.request_fingerprint is distinct from old.request_fingerprint then
+    raise exception 'Payment request fingerprint is immutable';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function public.guard_payment_request_fingerprint() from public, anon, authenticated;
+drop trigger if exists payment_request_fingerprint_immutable on public.payment_transactions;
+create trigger payment_request_fingerprint_immutable
+  before update of request_fingerprint on public.payment_transactions
+  for each row execute function public.guard_payment_request_fingerprint();
