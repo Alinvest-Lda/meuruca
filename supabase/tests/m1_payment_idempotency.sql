@@ -83,6 +83,18 @@ begin
   end;
   if not v_rejected then raise exception 'Non-member creator was accepted'; end if;
 
+  -- Tenant payment creation must never omit creator attribution.
+  v_rejected := false;
+  begin
+    perform * from public.create_payment_request(
+      'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      'mpesa','collection',500,'M1-C2B-NO-CREATOR','m1-idem-no-creator',
+      null,null,'258841234567'
+    );
+  exception when others then v_rejected := true;
+  end;
+  if not v_rejected then raise exception 'Tenant payment without creator attribution was accepted'; end if;
+
   -- B2C payout cannot target a number different from the registered beneficiary.
   v_rejected := false;
   begin
