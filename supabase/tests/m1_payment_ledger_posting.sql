@@ -118,7 +118,8 @@ begin
       v_pending.payment_transaction_id,
       'eeeeeeee-0001-4000-8000-000000000001',
       'eeeeeeee-0001-4000-8000-000000000002',
-      'Tentativa de lançamento pendente'
+      'Tentativa de lançamento pendente',
+      'trip_income'
     );
   exception when others then v_rejected := true;
   end;
@@ -138,7 +139,8 @@ begin
       v_pending.payment_transaction_id,
       'ffffffff-0001-4000-8000-000000000001',
       'eeeeeeee-0001-4000-8000-000000000002',
-      'Tentativa de lançamento entre organizações'
+      'Tentativa de lançamento entre organizações',
+      'trip_income'
     );
   exception when others then v_rejected := true;
   end;
