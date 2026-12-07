@@ -1,13 +1,13 @@
 # Registo de implementação M1 — 08 Dezembro 2026
 
-<small>Fecho estimado M1: **38%** — cálculo ponderado por critérios de aceitação, actualizado em 08-12-2026. Não representa percentagem de ficheiros escritos.</small>
+<small>Fecho estimado M1: **40%** — cálculo ponderado por critérios de aceitação, actualizado em 08-12-2026. Não representa percentagem de ficheiros escritos.</small>
 
 ## Painel de fecho M1
 
 | Critério de aceitação | Peso | Progresso comprovado | Contribuição |
 |---|---:|---:|---:|
 | Aplicação compila e inicia em Android | 5% | 0% | 0,0% |
-| Autenticação e recuperação de sessão | 15% | 25% | 3,8% |
+| Autenticação, sessão e criação de organização | 15% | 35% | 5,3% |
 | Isolamento multi-tenant e RLS | 15% | 50% | 7,5% |
 | Ledger equilibrado e histórico imutável | 15% | 45% | 6,8% |
 | Subscrição validada no backend | 10% | 65% | 6,5% |
@@ -15,13 +15,14 @@
 | Persistência offline e sincronização | 10% | 25% | 2,5% |
 | Segredos e configuração segura | 5% | 80% | 4,0% |
 | Testes, documentação e evidência integrada | 10% | 25% | 2,5% |
-| **Total** | **100%** |  | **38,1% ≈ 38%** |
+| **Total** | **100%** |  | **39,6% ≈ 40%** |
 
 A classificação parcial reflecte implementação existente mas ainda sem validação integrada. Só aumenta quando o critério tiver evidência de execução; documentação isolada não conta como funcionalidade concluída.
 
 ## Implementado
 - Expo Router + React Native + TypeScript, Android-first, com exportação Web.
 - Autenticação Supabase no ecrã inicial: login, registo, recuperação de palavra-passe, sessão persistente e logout.
+- Onboarding inicial pós-login: listagem das organizações do utilizador e criação da primeira organização; o trigger da base de dados associa automaticamente o criador como proprietário.
 - Modelo de identidade, organizações, memberships, RLS, ledger de dupla entrada, pagamentos e subscrições.
 - Hardening de memberships, identidade do proprietário, integridade tenant de beneficiários e privilégios SQL.
 - Índices de chaves estrangeiras identificadas.
@@ -43,7 +44,7 @@ Project ref: `felyxaphbospeubunieb`.
 - CI anterior concluiu `npm install`, `typecheck` e `build:web` no commit inicial da fundação.
 - As execuções CI dos commits recentes foram canceladas por concorrência ou ainda estavam pendentes/em execução na última consulta. O estado do código actual não está validado por um workflow completo.
 - O preview READY conhecido é do commit anterior `358b376`; não representa ainda o código mais recente.
-- Auth ainda precisa de validação end-to-end com variáveis Expo/Supabase configuradas.
+- Auth e onboarding de organização ainda precisam de validação end-to-end com variáveis Expo/Supabase configuradas e teste de criação com utilizador real.
 - O gate de subscrição é um endpoint de avaliação. Cada operação backend protegida tem de o invocar ou aplicar a mesma regra; a UI isoladamente não constitui controlo de acesso.
 - O adaptador M-Pesa é exclusivamente simulado: não chama a Vodacom e não movimenta dinheiro.
 - Ainda não há callbacks reais, reconciliação, nem adaptador real C2B/B2C.
