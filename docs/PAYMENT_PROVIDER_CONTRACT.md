@@ -53,3 +53,8 @@ A função cria apenas o registo local em estado `created`. A chamada ao provedo
 
 
 A RPC de criação também exige e persiste o MSISDN no formato `258XXXXXXXXX`, incluindo-o no fingerprint imutável. Para B2C, exige beneficiário activo da mesma organização e confirma que o MSISDN corresponde ao número registado; para C2B, guarda o número do pagador. O MSISDN fica registado como snapshot da operação, mesmo que o contacto do beneficiário seja alterado posteriormente.
+
+
+A RPC valida também que `p_created_by`, quando informado, é membro activo da organização indicada. A chave idempotente é globalmente única na tabela, pelo que os clientes backend devem gerar chaves imprevisíveis e únicas por operação; nunca reutilizar uma chave para outra operação.
+
+O teste transaccional `supabase/tests/m1_payment_idempotency.sql` cobre repetição exacta, conflito de payload, associação do criador, validação do destino B2C, transições de estado e imutabilidade do histórico. Deve ser executado apenas num ambiente de desenvolvimento descartável, depois de aplicar as migrations correspondentes.
