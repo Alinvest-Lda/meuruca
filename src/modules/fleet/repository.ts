@@ -9,6 +9,7 @@ import {
 import type {
   FleetActivity,
   FleetDriver,
+  FleetVehicleAssignment,
   FleetFinancialAttribution,
   FleetPurposeCode,
   FleetVehicle,
@@ -195,4 +196,57 @@ export async function listFleetFinancialAttributions(
   const { data, error } = await query.limit(500);
   throwIfError(error);
   return (data ?? []) as FleetFinancialAttribution[];
+}
+
+
+export async function listFleetAssignments(
+  client: SupabaseClient, organizationId: string,
+): Promise<FleetVehicleAssignment[]> {
+  assertOrganizationId(organizationId);
+  const { data, error } = await client.from("fleet_vehicle_assignments").select("*")
+    .eq("organization_id", organizationId)
+    .eq("status", "active")
+    .order("started_at", { ascending: false });
+  throwIfError(error);
+  return (data ?? []) as FleetVehicleAssignment[];
+}
+
+export async function closeFleetAssignment(
+  client: SupabaseClient,
+  input: { organizationId: string; assignmentId: string },
+): Promise<void> {
+  assertOrganizationId(input.organizationId);
+  const { data, error } = await client.from("fleet_vehicle_assignments")
+    .update({ status: "closed", ended_at: new Date().toISOString() })
+    .eq("id", input.assignmentId)
+    .eq("organization_id", input.organizationId)
+    .eq("status", "active")
+    .select("id")
+    .maybeSingle();
+  throwIfError(error);
+  if (!data) throw new Error("A afectação já foi encerrada ou não está disponível.");
+}
+
+export async function completeFleetActivity(
+  client: SupabaseClient,
+  input: { organizationId: string; activityId: string; odometerEnd?: number | null },
+): Promise<void> {
+  assertOrganizationId(input.organizationId);
+  if (input.odometerEnd != null
+      && (!Number.isFinite(input.odometerEnd) || input.odometerEnd < 0)) {
+    throw new Error("O odómetro final deve ser igual ou superior a zero.");
+  }
+  const { data, error } = await client.from("fleet_activities")
+    .update({
+      status: "completed",
+      completed_at: new Date().toISOString(),
+      ...(input.odometerEnd == null ? {} : { odometer_end: input.odometerEnd }),
+    })
+    .eq("id", input.activityId)
+    .eq("organization_id", input.organizationId)
+    .eq("status", "in_progress")
+    .select("id")
+    .maybeSingle();
+  throwIfError(error);
+  if (!data) throw new Error("A actividade já foi concluída ou não está disponível.");
 }
