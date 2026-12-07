@@ -21,6 +21,9 @@ export default function HomeScreen() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
+  const [organizations, setOrganizations] = useState<{ id: string; name: string }[]>([]);
+  const [organizationName, setOrganizationName] = useState("");
+  const [organizationLoading, setOrganizationLoading] = useState(false);
 
   useEffect(() => {
     if (!supabase) { setLoading(false); return; }
@@ -29,6 +32,39 @@ export default function HomeScreen() {
     const { data } = supabase.auth.onAuthStateChange((_event, next) => setSession(next));
     return () => { active = false; data.subscription.unsubscribe(); };
   }, []);
+
+  useEffect(() => {
+    if (!supabase || !session?.user.id) { setOrganizations([]); return; }
+    let active = true;
+    supabase.from("organizations").select("id,name").order("created_at", { ascending: true })
+      .then(({ data, error }) => {
+        if (!active) return;
+        if (error) setMessage("Não foi possível carregar as organizações. Tente novamente.");
+        else setOrganizations(data ?? []);
+      });
+    return () => { active = false; };
+  }, [session?.user.id]);
+
+  const createOrganization = async () => {
+    if (!supabase || !session?.user.id) return;
+    const name = organizationName.trim();
+    if (name.length < 2) { setMessage("Indique um nome com pelo menos 2 caracteres."); return; }
+    setOrganizationLoading(true);
+    setMessage("");
+    try {
+      const { data, error } = await supabase.from("organizations")
+        .insert({ name, owner_user_id: session.user.id })
+        .select("id,name").single();
+      if (error) throw error;
+      setOrganizations((current) => [...current, data]);
+      setOrganizationName("");
+      setMessage("Organização criada. A sua conta ficou associada como proprietário.");
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : "Não foi possível criar a organização.");
+    } finally {
+      setOrganizationLoading(false);
+    }
+  };
 
   const submit = async () => {
     if (!supabase) return;
@@ -56,7 +92,20 @@ export default function HomeScreen() {
 
   if (loading) return <View style={s.center}><ActivityIndicator size="large" color="#176B55" /><Text style={s.body}>A preparar a sua sessão...</Text></View>;
   if (!supabase) return <View style={s.container}><Text style={s.brand}>MEURUCA</Text><Text style={s.title}>Gestão de Negócios sobre Rodas</Text><Text style={s.body}>A ligação ao Supabase ainda não está configurada neste ambiente.</Text><View style={s.notice}><Text style={s.noticeTitle}>Configuração necessária</Text><Text style={s.body}>Definir EXPO_PUBLIC_SUPABASE_URL e EXPO_PUBLIC_SUPABASE_ANON_KEY nas variáveis de ambiente.</Text></View></View>;
-  if (session) return <View style={s.container}><Text style={s.brand}>MEURUCA</Text><Text style={s.title}>Bem-vindo à sua gestão sobre rodas.</Text><Text style={s.body}>Sessão iniciada: {session.user.email}</Text><View style={s.notice}><Text style={s.noticeTitle}>Próximo passo</Text><Text style={s.body}>O espaço de trabalho e o registo da sua organização serão disponibilizados nesta fase de implementação.</Text></View><Pressable style={s.secondary} onPress={() => supabase.auth.signOut()}><Text style={s.secondaryText}>Terminar sessão</Text></Pressable></View>;
+  if (session) return <View style={s.container}>
+    <Text style={s.brand}>MEURUCA</Text>
+    <Text style={s.title}>Bem-vindo à sua gestão sobre rodas.</Text>
+    <Text style={s.body}>Sessão iniciada: {session.user.email}</Text>
+    <Text style={s.noticeTitle}>As suas organizações</Text>
+    {organizations.map((organization) => <View key={organization.id} style={s.organization}><Text style={s.organizationName}>{organization.name}</Text><Text style={s.body}>Perfil: proprietário ou membro autorizado</Text></View>)}
+    {organizations.length === 0 ? <Text style={s.body}>Ainda não existe uma organização associada à sua conta. Crie a primeira para começar.</Text> : null}
+    <TextInput accessibilityLabel="Nome da organização" placeholder="Nome da organização ou frota" value={organizationName} onChangeText={setOrganizationName} style={s.input} />
+    <Pressable style={s.primary} onPress={createOrganization} disabled={organizationLoading}>
+      {organizationLoading ? <ActivityIndicator color="#FFF" /> : <Text style={s.primaryText}>Criar organização</Text>}
+    </Pressable>
+    {message ? <Text accessibilityRole="alert" style={s.message}>{message}</Text> : null}
+    <Pressable style={s.secondary} onPress={() => supabase.auth.signOut()}><Text style={s.secondaryText}>Terminar sessão</Text></Pressable>
+  </View>;
 
   return <View style={s.container}>
     <Text style={s.brand}>MEURUCA</Text>
@@ -88,5 +137,7 @@ const s = StyleSheet.create({
   message: { color: "#A33B32", fontSize: 14, lineHeight: 20, marginVertical: 8 },
   notice: { backgroundColor: "#EAF2EE", borderRadius: 14, padding: 18, marginVertical: 12 },
   noticeTitle: { color: "#176B55", fontSize: 16, fontWeight: "700", marginBottom: 8 },
+  organization: { borderWidth: 1, borderColor: "#D7E0DB", borderRadius: 12, padding: 14, backgroundColor: "#FFF", marginBottom: 10 },
+  organizationName: { fontSize: 17, color: "#17211D", fontWeight: "700", marginBottom: 4 },
   footer: { textAlign: "center", color: "#77817C", fontSize: 13, marginTop: 22 },
 });
