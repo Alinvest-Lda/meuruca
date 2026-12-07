@@ -21,6 +21,24 @@ begin
     raise exception 'Billing must remain accessible';
   end if;
 
+  -- NULL operation must not bypass the allow-list via SQL three-valued logic.
+  begin
+    perform public.check_subscription_access(v_org, null);
+    raise exception 'NULL operation should have been rejected';
+  exception when sqlstate '22023' then
+    null;
+  end;
+
+  -- A valid user must not inspect subscription state for another tenant.
+  begin
+    perform public.check_subscription_access(
+      '99999999-9999-4999-8999-999999999999'::uuid, 'billing'
+    );
+    raise exception 'Non-member organization should have been rejected';
+  exception when sqlstate '42501' then
+    null;
+  end;
+
   begin
     perform public.check_subscription_access(v_org, 'unknown_operation');
     raise exception 'Unknown operation should have been rejected';
