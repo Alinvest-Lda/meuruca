@@ -50,3 +50,6 @@ A migration `20261208000200_m1_payment_idempotency_events.sql` acrescenta:
 - histórico append-only de criação, mudança de estado e actualização do resultado do provedor.
 
 A função cria apenas o registo local em estado `created`. A chamada ao provedor deve ser uma etapa backend separada, com controlo de idempotência e recuperação de estados indeterminados.
+
+
+A RPC de criação também exige e persiste o MSISDN no formato `258XXXXXXXXX`, incluindo-o no fingerprint imutável. Para B2C, exige beneficiário activo da mesma organização e confirma que o MSISDN corresponde ao número registado; para C2B, guarda o número do pagador. O MSISDN fica registado como snapshot da operação, mesmo que o contacto do beneficiário seja alterado posteriormente.
