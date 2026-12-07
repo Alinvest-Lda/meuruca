@@ -45,6 +45,8 @@ A configuração contabilística da plataforma (subscrições Meuruca) continua 
 
 As tabelas `fleet_vehicles`, `fleet_drivers`, `fleet_vehicle_assignments` e `fleet_activities` formam o registo operacional por organização. A atribuição activa é exclusiva: uma viatura não pode ter dois motoristas activos e um motorista não pode estar afecto a duas viaturas em simultâneo. Uma actividade com motorista exige uma afectação activa à viatura.
 
+As políticas RLS das cinco tabelas da frota consultam `private.has_fleet_app_access`, que delega no gate server-side `check_subscription_access(..., 'app')`. Assim, leitura e escrita pela sessão autenticada são bloqueadas quando a subscrição não permite a operação; o acesso a billing/subscription/support/essential continua separado. Chamadas internas com `service_role` ignoram RLS e têm de validar o utilizador/organização no próprio backend.
+
 A tabela `fleet_financial_attributions` liga uma receita ou despesa à viatura, motorista e actividade correspondentes. Aceita registos manuais (dinheiro, transferência ou outro) e registos ligados a pagamento electrónico. Para um pagamento electrónico, o backend exige: pagamento `succeeded`, mesma organização, montante integral coincidente, direcção compatível e lançamento contabilístico confirmado com a mesma finalidade. Um pagamento não pode ser atribuído duas vezes.
 
 Os registos financeiros não podem ser apagados nem ter os seus dados de origem alterados. Uma correcção é feita por anulação auditada, com actor, data e motivo; o movimento original permanece no histórico. Os totais por viatura, motorista e período devem excluir registos anulados.
