@@ -68,11 +68,13 @@ begin
 
   if p_provider is null
      or p_status is null
-     or p_provider_event_id is null or length(trim(p_provider_event_id)) = 0
-     or p_internal_reference is null or length(trim(p_internal_reference)) = 0
+     or p_provider_event_id is null or length(trim(p_provider_event_id)) = 0 or length(p_provider_event_id) > 256
+     or p_internal_reference is null or length(trim(p_internal_reference)) = 0 or length(p_internal_reference) > 160
      or p_status not in ('pending','succeeded','failed','expired','reversed')
      or p_amount is null or p_amount <= 0
-     or (p_provider_transaction_id is not null and length(trim(p_provider_transaction_id)) = 0) then
+     or (p_provider_transaction_id is not null and (length(trim(p_provider_transaction_id)) = 0 or length(p_provider_transaction_id) > 256))
+     or (p_external_reference is not null and length(p_external_reference) > 256)
+     or (p_failure_code is not null and length(p_failure_code) > 128) then
     raise exception 'Invalid provider event';
   end if;
 
