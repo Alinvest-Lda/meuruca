@@ -1,5 +1,24 @@
 # Registo de implementação M1 — 08 Dezembro 2026
 
+<small>Fecho estimado M1: **38%** — cálculo ponderado por critérios de aceitação, actualizado em 08-12-2026. Não representa percentagem de ficheiros escritos.</small>
+
+## Painel de fecho M1
+
+| Critério de aceitação | Peso | Progresso comprovado | Contribuição |
+|---|---:|---:|---:|
+| Aplicação compila e inicia em Android | 5% | 0% | 0,0% |
+| Autenticação e recuperação de sessão | 15% | 25% | 3,8% |
+| Isolamento multi-tenant e RLS | 15% | 50% | 7,5% |
+| Ledger equilibrado e histórico imutável | 15% | 45% | 6,8% |
+| Subscrição validada no backend | 10% | 65% | 6,5% |
+| Pagamentos com idempotência e estados | 15% | 30% | 4,5% |
+| Persistência offline e sincronização | 10% | 25% | 2,5% |
+| Segredos e configuração segura | 5% | 80% | 4,0% |
+| Testes, documentação e evidência integrada | 10% | 25% | 2,5% |
+| **Total** | **100%** |  | **38,1% ≈ 38%** |
+
+A classificação parcial reflecte implementação existente mas ainda sem validação integrada. Só aumenta quando o critério tiver evidência de execução; documentação isolada não conta como funcionalidade concluída.
+
 ## Implementado
 - Expo Router + React Native + TypeScript, Android-first, com exportação Web.
 - Autenticação Supabase no ecrã inicial: login, registo, recuperação de palavra-passe, sessão persistente e logout.
@@ -9,8 +28,9 @@
 - RPC `check_subscription_access` e Edge Function `subscription-access` (JWT obrigatório), com regras server-side para período activo, tolerância de cinco dias e acesso restrito a pagamentos/subscrição/suporte/essenciais.
 - Verificação de privilégios SQL: anon não pode executar o gate; authenticated e service_role podem. 11/11 tabelas centrais com RLS activo.
 - Contrato TypeScript de pagamentos, máquina de estados e adaptador M-Pesa simulado para C2B collection e B2C payout.
-- Contrato funcional documentado em `docs/PAYMENT_PROVIDER_CONTRACT.md`.
-- Teste SQL inicial do gate em `supabase/tests/m1_subscription_gate.sql` (requer identidade e organização de teste).
+- Testes unitários adicionados para transições e simulador; ainda aguardam execução CI concluída.
+- Fila SQLite local em `src/storage/offline-queue.ts`, com chave idempotente, estados pending/processing/synced/failed, tentativas, erros e recuperação de operações processing abandonadas.
+- Contratos e limites offline documentados em `docs/OFFLINE_SYNC.md`.
 
 ## Estado confirmado no Supabase
 Project ref: `felyxaphbospeubunieb`.
@@ -21,15 +41,16 @@ Project ref: `felyxaphbospeubunieb`.
 
 ## Validação e limitações
 - CI anterior concluiu `npm install`, `typecheck` e `build:web` no commit inicial da fundação.
-- Os workflows mais recentes não foram confirmados como concluídos com sucesso; não declarar o código actual validado até um workflow completo passar.
+- As execuções CI dos commits recentes foram canceladas por concorrência ou ainda estavam pendentes/em execução na última consulta. O estado do código actual não está validado por um workflow completo.
 - O preview READY conhecido é do commit anterior `358b376`; não representa ainda o código mais recente.
 - Auth ainda precisa de validação end-to-end com variáveis Expo/Supabase configuradas.
 - O gate de subscrição é um endpoint de avaliação. Cada operação backend protegida tem de o invocar ou aplicar a mesma regra; a UI isoladamente não constitui controlo de acesso.
 - O adaptador M-Pesa é exclusivamente simulado: não chama a Vodacom e não movimenta dinheiro.
 - Ainda não há callbacks reais, reconciliação, nem adaptador real C2B/B2C.
-- A máquina de estados está no código, mas a persistência transaccional/idempotente e testes automatizados de transição ainda faltam.
-- O teste SQL smoke multi-tenant foi executado anteriormente com rollback; a repetição nesta sessão não foi concluída.
-- SQLite/offline, sincronização, build Android e testes em dispositivo continuam pendentes.
+- A máquina de estados está no código, mas a persistência transaccional/idempotente remota e testes automatizados de transição ainda aguardam CI.
+- A fila SQLite está implementada como camada local, mas não existe ainda sincronizador de rede, integração com formulários operacionais ou resolução de conflitos.
+- O teste SQL smoke multi-tenant foi executado anteriormente com rollback; a repetição com duas organizações de teste não foi concluída.
+- Build Android, instalação em dispositivo e testes em dispositivo continuam pendentes.
 
 ## Segurança e operação
 - Nunca colocar service-role, tokens ou credenciais M-Pesa no cliente.
@@ -37,8 +58,9 @@ Project ref: `felyxaphbospeubunieb`.
 - Não integrar na `main` nem publicar em produção sem validação e aprovação explícita do M1.
 
 ## Próximos blocos de fecho
-1. Integrar Auth com criação de organização e memberships, validando o fluxo completo.
-2. Integrar o gate de subscrição em cada endpoint/RPC protegido.
-3. Implementar persistência idempotente, callbacks e reconciliação em ambiente simulado.
-4. Implementar SQLite, fila offline e sincronização segura.
-5. Executar CI completo, testes de isolamento, testes de API e build Android.
+1. Completar o fluxo Auth → criação/listagem de organização → membership de proprietário.
+2. Executar testes reais de isolamento com duas organizações e rever invariantes do ledger.
+3. Integrar o gate de subscrição em cada endpoint/RPC protegido.
+4. Implementar persistência remota idempotente, callbacks e reconciliação em ambiente simulado.
+5. Integrar a fila SQLite com comandos operacionais e construir sincronizador seguro.
+6. Executar CI completo, build Android e testes em dispositivo.
