@@ -7,7 +7,8 @@ grant usage on schema private to service_role;
 grant execute on function private.is_trusted_payment_writer() to service_role;
 
 alter table public.payment_transactions
-  add column if not exists request_fingerprint text;
+  add column if not exists request_fingerprint text,
+  add column if not exists msisdn text;
 
 create table if not exists public.payment_transaction_events (
   id uuid primary key default gen_random_uuid(),
@@ -117,7 +118,8 @@ create or replace function public.create_payment_request(
   p_internal_reference text,
   p_idempotency_key text,
   p_beneficiary_id uuid default null,
-  p_created_by uuid default null
+  p_created_by uuid default null,
+  p_msisdn text default null
 )
 returns table (
   payment_transaction_id uuid,
@@ -146,7 +148,119 @@ begin
      or p_internal_reference is null
      or length(trim(p_internal_reference)) = 0
      or p_idempotency_key is null
-     or length(trim(p_idempotency_key)) = 0 then
+     or length(trim(p_idempotency_key)) = 0
+     or p_msisdn is null
+     or p_msisdn !~ '^258[0-9]{9}
+    raise exception 'Incomplete or invalid payment request';
+  end if;
+
+  if not exists (
+    select 1 from public.organizations o where o.id = p_organization_id
+  ) then
+    raise exception 'Organization not found';
+  end if;
+
+  if p_direction = 'payout' and p_beneficiary_id is null then
+    raise exception 'A B2C payout requires a registered beneficiary';
+  end if;
+
+  if p_beneficiary_id is not null and not exists (
+    select 1 from public.payment_beneficiaries b
+    where b.id = p_beneficiary_id
+      and b.organization_id = p_organization_id
+      and b.is_active
+      and (p_direction <> 'payout' or b.phone_e164 = p_msisdn)
+  ) then
+    raise exception 'Beneficiary is inactive, mismatched or belongs to another organization';
+  end if;
+
+  v_fingerprint := encode(
+    extensions.digest(
+      convert_to(
+        jsonb_build_object(
+          'organization_id', p_organization_id,
+          'provider', p_provider,
+          'direction', p_direction,
+          'amount', round(p_amount::numeric, 2),
+          'currency', 'MZN',
+          'internal_reference', p_internal_reference,
+          'beneficiary_id', p_beneficiary_id,
+          'msisdn', p_msisdn,
+          'created_by', p_created_by
+        )::text,
+        'UTF8'
+      ),
+      'sha256'
+    ),
+    'hex'
+  );
+
+  insert into public.payment_transactions (
+    organization_id, provider, direction, status, amount, currency,
+    internal_reference, idempotency_key, beneficiary_id, created_by,
+    request_fingerprint, msisdn
+  ) values (
+    p_organization_id, p_provider, p_direction, 'created', p_amount, 'MZN',
+    p_internal_reference, p_idempotency_key, p_beneficiary_id, p_created_by,
+    v_fingerprint, p_msisdn
+  )
+  on conflict (idempotency_key) do nothing
+  returning id, status into v_id, v_status;
+
+  if v_id is not null then
+    return query select v_id, v_status, false;
+    return;
+  end if;
+
+  select t.id, t.status, t.request_fingerprint
+    into v_id, v_status, v_existing_fingerprint
+  from public.payment_transactions t
+  where t.idempotency_key = p_idempotency_key
+  for update;
+
+  if v_id is null then
+    raise exception 'Payment request could not be persisted';
+  end if;
+
+  if v_existing_fingerprint is distinct from v_fingerprint then
+    raise exception 'Idempotency key already used with a different payment request';
+  end if;
+
+  return query select v_id, v_status, true;
+end;
+$$;
+
+revoke all on function public.create_payment_request(
+  uuid, public.payment_provider, public.payment_direction, numeric, text, text, uuid, uuid, text
+) from public, anon, authenticated;
+grant execute on function public.create_payment_request(
+  uuid, public.payment_provider, public.payment_direction, numeric, text, text, uuid, uuid, text
+) to service_role;
+
+comment on function public.create_payment_request(
+  uuid, public.payment_provider, public.payment_direction, numeric, text, text, uuid, uuid, text
+) is 'Creates an idempotent payment request for trusted backend use; never initiates a provider call.';
+
+-- Request fingerprints are immutable after creation, including for backend callers.
+create or replace function public.guard_payment_request_fingerprint()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if new.request_fingerprint is distinct from old.request_fingerprint
+     or new.msisdn is distinct from old.msisdn then
+    raise exception 'Payment request fingerprint and MSISDN are immutable';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function public.guard_payment_request_fingerprint() from public, anon, authenticated;
+drop trigger if exists payment_request_fingerprint_immutable on public.payment_transactions;
+create trigger payment_request_fingerprint_immutable
+  before update of request_fingerprint, msisdn on public.payment_transactions
+  for each row execute function public.guard_payment_request_fingerprint();
+ then
     raise exception 'Incomplete or invalid payment request';
   end if;
 
@@ -237,8 +351,9 @@ language plpgsql
 set search_path = ''
 as $$
 begin
-  if new.request_fingerprint is distinct from old.request_fingerprint then
-    raise exception 'Payment request fingerprint is immutable';
+  if new.request_fingerprint is distinct from old.request_fingerprint
+     or new.msisdn is distinct from old.msisdn then
+    raise exception 'Payment request fingerprint and MSISDN are immutable';
   end if;
   return new;
 end;
@@ -246,5 +361,5 @@ $$;
 revoke all on function public.guard_payment_request_fingerprint() from public, anon, authenticated;
 drop trigger if exists payment_request_fingerprint_immutable on public.payment_transactions;
 create trigger payment_request_fingerprint_immutable
-  before update of request_fingerprint on public.payment_transactions
+  before update of request_fingerprint, msisdn on public.payment_transactions
   for each row execute function public.guard_payment_request_fingerprint();
