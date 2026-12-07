@@ -39,3 +39,14 @@ A tabela `payment_account_mappings` guarda, por organização e finalidade, a co
 O RPC `post_confirmed_payment_by_purpose` só aceita pagamentos `succeeded`, procura o mapeamento activo da organização e lança o diário equilibrado uma única vez. A finalidade fica registada no vínculo do lançamento e uma repetição com finalidade diferente é rejeitada. Não existe mapeamento automático universal: a organização tem de configurar e aprovar as contas antes de activar o lançamento.
 
 A configuração contabilística da plataforma (subscrições Meuruca) continua separada do ledger das organizações e requer um fluxo próprio.
+
+
+## Ligação à operação da frota (M2)
+
+As tabelas `fleet_vehicles`, `fleet_drivers`, `fleet_vehicle_assignments` e `fleet_activities` formam o registo operacional por organização. A atribuição activa é exclusiva: uma viatura não pode ter dois motoristas activos e um motorista não pode estar afecto a duas viaturas em simultâneo. Uma actividade com motorista exige uma afectação activa à viatura.
+
+A tabela `fleet_financial_attributions` liga uma receita ou despesa à viatura, motorista e actividade correspondentes. Aceita registos manuais (dinheiro, transferência ou outro) e registos ligados a pagamento electrónico. Para um pagamento electrónico, o backend exige: pagamento `succeeded`, mesma organização, montante integral coincidente, direcção compatível e lançamento contabilístico confirmado com a mesma finalidade. Um pagamento não pode ser atribuído duas vezes.
+
+Os registos financeiros não podem ser apagados nem ter os seus dados de origem alterados. Uma correcção é feita por anulação auditada, com actor, data e motivo; o movimento original permanece no histórico. Os totais por viatura, motorista e período devem excluir registos anulados.
+
+O M2 introduz a estrutura de dados e as regras de integridade; ainda não representa os ecrãs, formulários operacionais, relatórios de rentabilidade nem sincronização offline.
