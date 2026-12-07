@@ -72,7 +72,9 @@ Project ref: `felyxaphbospeubunieb`.
 - O workflow `Meuruca CI` executa `npm install`, `npm run typecheck`, `npm test -- --runInBand` e `npm run build:web`.
 - Execução `47943426740`, commit `f619ce54`: `npm install`, typecheck, Jest e build Web concluídos com sucesso. Esta execução antecede o formulário financeiro manual e as últimas correcções SQL.
 - Execução `47945066890`, commit `7c3d9e9c`: `npm install`, TypeScript, Jest e build Web concluídos com sucesso. Esta execução validou a interface de movimentos manuais, agregação por motorista e navegação mensal, mas antecede a integração RLS do gate e os últimos testes SQL.
-- Execução `47947134089`: `npm install`, typecheck, Jest e build Web concluídos com sucesso no bloco de hardening anterior; esta execução antecede a migration de backfill e a actualização do teste de provisionamento. O commit mais recente ainda não tem execução CI confirmada.
+- Execução `47947134089`: `npm install`, typecheck, Jest e build Web concluídos com sucesso no bloco de hardening anterior; esta execução antecede a migration de backfill e a actualização do teste de provisionamento.
+- Execução `47948011235`: `npm install`, typecheck, Jest e build Web concluídos com sucesso, validando o bloco de backfill e hardening do actor de pagamento, mas antecede a migration de estorno contabilístico.
+- Execução `47948608324`: CI do bloco de estorno contabilístico pendente no último levantamento; ainda não há validação automatizada do HEAD.
 - O HEAD recebeu depois a integração do gate de subscrição nas políticas RLS e o teste SQL correspondente; a execução CI específica do HEAD mais recente deve ser confirmada. Os testes SQL continuam fora do workflow Node e não foram executados.
 - O CI reportou 40 vulnerabilidades transitivas (34 moderate e 6 high) numa instalação anterior. Analisar a árvore de dependências antes de actualizar; não executar `npm audit fix --force` sem revisão de compatibilidade.
 - O preview Vercel READY conhecido é do commit `358b376`, não representa os commits mais recentes.
@@ -94,12 +96,12 @@ Project ref: `felyxaphbospeubunieb`.
 3. Executar o smoke SQL numa base descartável e corrigir eventuais falhas.
 4. Completar Auth → organização → membership com teste integrado.
 5. Aplicar o gate de subscrição em cada endpoint/RPC protegido.
-6. Aplicar as migrations de pagamentos numa base descartável e executar os três smoke SQL, corrigindo falhas.
+6. Aplicar as migrations de pagamentos numa base descartável e executar os smoke SQL, corrigindo falhas.
 7. Validar o fluxo completo de estorno do pagamento e do ledger numa base descartável, incluindo eventos duplicados e reversão anterior ao lançamento.
 8. Configurar e validar o adaptador interno de consulta M-Pesa; executar o worker sem reenvio automático.
-8. Validar em base descartável as migrations `20261208000100` a `20261208000700` e executar todos os smoke SQL financeiros e operacionais.
-9. Configurar e aprovar o plano de contas por organização antes de activar lançamento automático por finalidade.
-10. Configurar o plano inicial (preço, limite de viaturas, duração de trial e estado predefinido) e validar o provisionamento automático e o backfill controlado de subscrições.
-11. Garantir que cada RPC/Edge Function com service_role verifica o gate usando o contexto autenticado do utilizador.
-12. Completar relatórios por actividade e exportação, anexos/comprovativos e edição auditada de movimentos.
-13. Integrar a fila SQLite com comandos operacionais e sincronizador seguro; executar build Android e testes em dispositivo.
+9. Validar em base descartável as migrations `20261208000100` a `20261208001100` e executar todos os smoke SQL financeiros e operacionais.
+10. Configurar e aprovar o plano de contas por organização antes de activar lançamento automático por finalidade.
+11. Configurar o plano inicial (preço, limite de viaturas, duração de trial e estado predefinido) e validar o provisionamento automático e o backfill controlado de subscrições.
+12. Garantir que cada RPC/Edge Function com service_role verifica o gate usando o contexto autenticado do utilizador.
+13. Completar relatórios por actividade e exportação, anexos/comprovativos e edição auditada de movimentos.
+14. Integrar a fila SQLite com comandos operacionais e sincronizador seguro; executar build Android e testes em dispositivo.
