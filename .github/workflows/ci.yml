@@ -25,4 +25,5 @@ jobs:
           node-version: 22
       - run: npm install
       - run: npm run typecheck
+      - run: npm test -- --runInBand
       - run: npm run build:web
