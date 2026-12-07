@@ -1,12 +1,7 @@
 export type PaymentDirection = "collection" | "payout";
 export type PaymentStatus =
-  | "created"
-  | "pending"
-  | "succeeded"
-  | "failed"
-  | "expired"
-  | "reversed"
-  | "indeterminate";
+  | "created" | "pending" | "succeeded" | "failed"
+  | "expired" | "reversed" | "indeterminate";
 
 const transitions: Record<PaymentStatus, readonly PaymentStatus[]> = {
   created: ["pending", "failed", "expired"],
@@ -23,9 +18,7 @@ export function canTransitionPayment(from: PaymentStatus, to: PaymentStatus): bo
 }
 
 export function assertPaymentTransition(from: PaymentStatus, to: PaymentStatus): void {
-  if (!canTransitionPayment(from, to)) {
-    throw new Error(`Invalid payment transition: ${from} -> ${to}`);
-  }
+  if (!canTransitionPayment(from, to)) throw new Error(`Invalid payment transition: ${from} -> ${to}`);
 }
 
 export interface PaymentRequest {
@@ -51,11 +44,7 @@ export interface PaymentProviderAdapter {
   query(providerReference: string): Promise<ProviderInitiation>;
 }
 
-/**
- * Deterministic simulator. It never contacts Vodacom or moves funds.
- * A real adapter must be implemented separately and enabled only after
- * credentials, production permissions, callback signatures and limits are verified.
- */
+/** Deterministic simulator: it never contacts Vodacom or moves funds. */
 export class MpesaSimulatorAdapter implements PaymentProviderAdapter {
   async initiate(request: PaymentRequest): Promise<ProviderInitiation> {
     if (!request.organizationId || !request.idempotencyKey || !request.internalReference) {
@@ -64,7 +53,7 @@ export class MpesaSimulatorAdapter implements PaymentProviderAdapter {
     if (!Number.isFinite(request.amountMzn) || request.amountMzn <= 0) {
       throw new Error("Amount must be greater than zero");
     }
-    if (!/^258\\d{9}$/.test(request.msisdn)) {
+    if (!/^258\d{9}$/.test(request.msisdn)) {
       throw new Error("MSISDN must use Mozambique international format: 258XXXXXXXXX");
     }
     return {
