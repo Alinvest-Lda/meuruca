@@ -1,0 +1,19 @@
+{
+  "expo": {
+    "name": "Meuruca",
+    "slug": "meuruca",
+    "scheme": "meuruca",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "plugins": ["expo-router", "expo-sqlite", "expo-secure-store"],
+    "android": {
+      "package": "com.alinvest.meuruca",
+      "permissions": []
+    },
+    "ios": {
+      "bundleIdentifier": "com.alinvest.meuruca"
+    }
+  }
+}
