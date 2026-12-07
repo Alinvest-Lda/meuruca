@@ -2,6 +2,7 @@ import type {
   FleetFinancialAttribution,
   FleetPurposeCode,
   VehicleFinancialSummary,
+  FleetActivityType,
 } from "./types";
 
 const incomePurposes: readonly FleetPurposeCode[] = [
@@ -54,6 +55,57 @@ export function validateFinancialPurpose(
   const allowed = recordType === "income" ? incomePurposes : expensePurposes;
   if (!allowed.includes(purposeCode)) {
     throw new Error("A finalidade contabilística não corresponde ao tipo de movimento.");
+  }
+}
+
+export function validateActivityInput(input: {
+  activityType: FleetActivityType;
+  startedAt?: string | null;
+  completedAt?: string | null;
+  odometerStart?: number | null;
+  odometerEnd?: number | null;
+}): void {
+  if (input.activityType === "other" && !input.startedAt) {
+    throw new Error("Indique a data de início da actividade.");
+  }
+  if (input.startedAt && !Number.isFinite(Date.parse(input.startedAt))) {
+    throw new Error("A data de início não é válida.");
+  }
+  if (input.completedAt && !Number.isFinite(Date.parse(input.completedAt))) {
+    throw new Error("A data de conclusão não é válida.");
+  }
+  if (input.startedAt && input.completedAt
+      && Date.parse(input.completedAt) < Date.parse(input.startedAt)) {
+    throw new Error("A conclusão não pode anteceder o início.");
+  }
+  if (input.odometerStart != null
+      && (!Number.isFinite(input.odometerStart) || input.odometerStart < 0)) {
+    throw new Error("O odómetro inicial deve ser igual ou superior a zero.");
+  }
+  if (input.odometerEnd != null
+      && (!Number.isFinite(input.odometerEnd) || input.odometerEnd < 0
+        || (input.odometerStart != null && input.odometerEnd < input.odometerStart))) {
+    throw new Error("O odómetro final não pode ser inferior ao inicial.");
+  }
+}
+
+export function validateFinancialAttributionInput(input: {
+  recordType: "income" | "expense";
+  purposeCode: FleetPurposeCode;
+  sourceType: "payment" | "cash" | "bank_transfer" | "manual";
+  paymentTransactionId?: string | null;
+  amount: number;
+  description: string;
+}): void {
+  validateFinancialPurpose(input.recordType, input.purposeCode);
+  if (!Number.isFinite(input.amount) || input.amount <= 0) {
+    throw new Error("O montante deve ser superior a zero.");
+  }
+  if (input.description.trim().length < 3 || input.description.trim().length > 500) {
+    throw new Error("A descrição deve ter entre 3 e 500 caracteres.");
+  }
+  if ((input.sourceType === "payment") !== Boolean(input.paymentTransactionId)) {
+    throw new Error("Associe um pagamento confirmado ou seleccione uma origem manual.");
   }
 }
 
