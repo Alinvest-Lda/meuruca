@@ -91,6 +91,31 @@ create index fleet_activities_vehicle_date_idx
 create index fleet_activities_driver_date_idx
   on public.fleet_activities(organization_id, driver_id, started_at desc);
 
+create or replace function public.set_fleet_updated_at()
+returns trigger
+language plpgsql
+set search_path = ''
+as $
+begin
+  new.updated_at := now();
+  return new;
+end;
+$;
+revoke all on function public.set_fleet_updated_at() from public, anon, authenticated;
+
+create trigger fleet_vehicles_updated_at
+  before update on public.fleet_vehicles
+  for each row execute function public.set_fleet_updated_at();
+create trigger fleet_drivers_updated_at
+  before update on public.fleet_drivers
+  for each row execute function public.set_fleet_updated_at();
+create trigger fleet_activities_updated_at
+  before update on public.fleet_activities
+  for each row execute function public.set_fleet_updated_at();
+
+create unique index fleet_vehicles_org_registration_normalized_uq
+  on public.fleet_vehicles(organization_id, lower(trim(registration_number)));
+
 -- One confirmed financial event is attributed to at most one vehicle/activity.
 -- Payments must already be succeeded; their amount and purpose are rechecked.
 create table public.fleet_financial_attributions (
@@ -188,7 +213,8 @@ begin
         where a.organization_id = new.organization_id
           and a.vehicle_id = new.vehicle_id
           and a.driver_id = new.driver_id
-          and a.status = 'active'
+          and a.started_at <= coalesce(new.started_at, now())
+          and (a.ended_at is null or a.ended_at >= coalesce(new.completed_at, new.started_at, now()))
       ) into v_assignment_ok;
       if not v_assignment_ok then
         raise exception 'Activity driver must have an active assignment to the vehicle';
@@ -295,7 +321,7 @@ begin
     raise exception 'Voiding actor must match the authenticated user';
   end if;
   if auth.uid() is null
-     and current_setting('request.jwt.claim.role', true) <> 'service_role' then
+     and current_setting('request.jwt.claim.role', true) is distinct from 'service_role' then
     raise exception 'A trusted backend actor is required to void this record';
   end if;
   new.voided_at := now();
