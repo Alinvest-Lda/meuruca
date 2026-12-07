@@ -362,7 +362,7 @@ export default function FleetScreen() {
           ))}</View>
           <Text style={s.fieldLabel}>Viatura associada</Text>
           {vehicles.map((vehicle) => (
-            <Pressable key={vehicle.id} onPress={() => setSelectedVehicleId(vehicle.id)} style={[s.item, selectedVehicleId === vehicle.id && s.selectedItem]}>
+            <Pressable key={vehicle.id} onPress={() => { setSelectedVehicleId(vehicle.id); setFinancialActivityId(""); }} style={[s.item, selectedVehicleId === vehicle.id && s.selectedItem]}>
               <Text style={s.itemTitle}>{vehicle.registration_number}</Text>
             </Pressable>
           ))}
