@@ -52,11 +52,11 @@ Project ref: `felyxaphbospeubunieb`.
 - Execução `47930959317` falhou no typecheck porque faltavam tipos globais Jest e ficheiros Deno de Edge Functions estavam incluídos no TypeScript Expo.
 - Correcção aplicada: adicionado `@types/jest`; tsconfig limitado a `app/` e `src/`, excluindo funções Deno e testes SQL.
 - A execução `47935604343` foi iniciada para o commit `9dfdd69`, mas ainda não disponibilizou jobs concluídos no momento desta actualização. As execuções anteriores foram canceladas durante `npm install`; typecheck, testes e build continuam sem evidência verde no HEAD actual. O workflow executa typecheck → testes unitários → build Web. Não considerar os testes aprovados até execução concluída.
-- O CI reportou 40 vulnerabilidades transitivas (34 moderate e 6 high). Analisar antes de actualizar dependências; não executar `npm audit fix --force` sem revisão de compatibilidade.
+- O CI mais recente observado (`47936557464`, commit `e988668`) continuava em `npm install`; ainda não há evidência de typecheck/testes/build aprovados no HEAD actual. O CI reportou 40 vulnerabilidades transitivas (34 moderate e 6 high). Analisar antes de actualizar dependências; não executar `npm audit fix --force` sem revisão de compatibilidade.
 - O preview Vercel READY conhecido é do commit `358b376`, não representa os commits mais recentes.
 - Auth/onboarding ainda precisam de validação end-to-end com variáveis configuradas e utilizador de teste.
 - O gate tem de ser aplicado em cada operação backend protegida; a UI não é controlo de acesso.
-- Pagamentos continuam simulados; a persistência remota, aplicação idempotente de eventos e selecção de candidatos de reconciliação estão preparadas no repositório, mas aguardam migrations/testes num ambiente de desenvolvimento. Não existe ainda consulta automática ao provedor nem adaptador C2B/B2C real.
+- Pagamentos continuam simulados; a persistência remota, aplicação idempotente de eventos e selecção de candidatos de reconciliação estão preparadas no repositório, mas aguardam migrations/testes num ambiente de desenvolvimento. O receptor de eventos exige `MEURUCA_PAYMENT_EVENT_GATEWAY_TOKEN`; não deve ser tratado como webhook directo da Vodacom. Não existe ainda consulta automática ao provedor nem adaptador C2B/B2C real.
 - A fila SQLite ainda não tem sincronizador de rede, integração com formulários, backoff nem resolução de conflitos.
 - Os smoke SQL multi-tenant, idempotência e eventos/reconciliação estão preparados, mas ainda não foram executados. Nenhuma das migrations de pagamentos foi aplicada ao projecto Supabase.
 - Build Android, instalação e testes em dispositivo continuam pendentes.
@@ -73,5 +73,5 @@ Project ref: `felyxaphbospeubunieb`.
 4. Completar Auth → organização → membership com teste integrado.
 5. Aplicar o gate de subscrição em cada endpoint/RPC protegido.
 6. Aplicar as migrations de pagamentos numa base descartável e executar os três smoke SQL, corrigindo falhas.
-7. Validar o receptor de gateway e só depois implementar worker de consulta de estado com adaptador simulado.
+7. Validar o receptor de gateway e implementar worker de consulta de estado sem reenvio automático.
 8. Integrar a fila SQLite com comandos operacionais e sincronizador seguro; executar build Android e testes em dispositivo.
