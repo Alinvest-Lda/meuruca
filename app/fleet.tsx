@@ -36,6 +36,19 @@ const purposeLabels: Record<FleetPurposeCode, string> = {
 const incomePurposes: FleetPurposeCode[] = ["trip_income", "delivery_income", "vehicle_rental_income", "other_income"];
 const expensePurposes: FleetPurposeCode[] = ["driver_payout", "fuel_expense", "maintenance_expense", "insurance_expense", "licence_tax_expense", "toll_parking_expense", "platform_fee", "customer_refund", "other_expense"];
 
+function getMonthRange(value: string) {
+  const [year, month] = value.split("-").map(Number);
+  const fromDate = new Date(year, month - 1, 1);
+  const toDate = new Date(year, month, 1);
+  return { from: fromDate.toISOString(), to: toDate.toISOString() };
+}
+
+function shiftMonth(value: string, offset: number): string {
+  const [year, month] = value.split("-").map(Number);
+  const next = new Date(year, month - 1 + offset, 1);
+  return `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}`;
+}
+
 const money = new Intl.NumberFormat("pt-MZ", {
   style: "currency", currency: "MZN", maximumFractionDigits: 2,
 });
@@ -76,12 +89,14 @@ export default function FleetScreen() {
   const [financialAmount, setFinancialAmount] = useState("");
   const [financialDescription, setFinancialDescription] = useState("");
   const [financialActivityId, setFinancialActivityId] = useState("");
+  const [reportMonth, setReportMonth] = useState(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  });
 
   const reload = useCallback(async () => {
     if (!supabase || !organizationId) return;
-    const now = new Date();
-    const from = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
-    const to = new Date(now.getFullYear(), now.getMonth() + 1, 1).toISOString();
+    const { from, to } = getMonthRange(reportMonth);
     const [vehicleRows, driverRows, activityRows, assignmentRows, financialRows] = await Promise.all([
       listFleetVehicles(supabase, organizationId),
       listFleetDrivers(supabase, organizationId),
@@ -94,7 +109,7 @@ export default function FleetScreen() {
     setActivities(activityRows);
     setAssignments(assignmentRows);
     setFinancial(financialRows);
-  }, [organizationId]);
+  }, [organizationId, reportMonth]);
 
   useEffect(() => {
     let active = true;
@@ -121,11 +136,9 @@ export default function FleetScreen() {
   }, [organizationId, reload]);
 
   const summaries = useMemo(() => {
-    const now = new Date();
-    const from = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
-    const to = new Date(now.getFullYear(), now.getMonth() + 1, 1).toISOString();
+    const { from, to } = getMonthRange(reportMonth);
     return summarizeVehicleFinancials(financial, from, to);
-  }, [financial]);
+  }, [financial, reportMonth]);
 
   const runSave = async (action: () => Promise<void>, successMessage: string) => {
     setSaving(true);
@@ -220,11 +233,9 @@ export default function FleetScreen() {
   }, "Actividade concluída.");
 
   const driverSummaries = useMemo(() => {
-    const now = new Date();
-    const from = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
-    const to = new Date(now.getFullYear(), now.getMonth() + 1, 1).toISOString();
+    const { from, to } = getMonthRange(reportMonth);
     return summarizeDriverFinancials(financial, from, to);
-  }, [financial]);
+  }, [financial, reportMonth]);
 
   const selectedVehicle = vehicles.find((item) => item.id === selectedVehicleId);
   const selectedDriver = drivers.find((item) => item.id === selectedDriverId);
@@ -391,8 +402,20 @@ export default function FleetScreen() {
             {saving ? <ActivityIndicator color="#FFF" /> : <Text style={s.primaryText}>Guardar movimento</Text>}
           </Pressable>
 
+          <Text style={s.sectionTitle}>Resultados por período</Text>
+          <View style={s.row}>
+            <Pressable onPress={() => setReportMonth((current) => shiftMonth(current, -1))} style={s.chip}>
+              <Text style={s.chipText}>← Mês anterior</Text>
+            </Pressable>
+            <View style={[s.chip, s.selectedChip]}>
+              <Text style={[s.chipText, s.selectedChipText]}>{new Date(Number(reportMonth.slice(0, 4)), Number(reportMonth.slice(5, 7)) - 1, 1).toLocaleDateString("pt-MZ", { month: "long", year: "numeric" })}</Text>
+            </View>
+            <Pressable onPress={() => setReportMonth((current) => shiftMonth(current, 1))} style={s.chip}>
+              <Text style={s.chipText}>Mês seguinte →</Text>
+            </Pressable>
+          </View>
+          <Text style={s.body}>Movimentos confirmados no período seleccionado. Registos anulados não entram nos totais.</Text>
           <Text style={s.sectionTitle}>Resultado por viatura</Text>
-          <Text style={s.body}>Movimentos confirmados do mês actual. Registos anulados não entram nos totais.</Text>
           {summaries.map((summary) => {
             const vehicle = vehicles.find((item) => item.id === summary.vehicleId);
             return <View key={summary.vehicleId} style={s.item}>
