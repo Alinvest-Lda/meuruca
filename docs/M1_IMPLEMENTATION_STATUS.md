@@ -45,7 +45,7 @@ O subcritério de pagamentos evoluiu com a persistência remota idempotente, fin
 - Smoke SQL multi-tenant/ledger expandido para testar leitura entre duas organizações, referência cruzada de conta, bloqueio de posting pelo cliente, rejeição de lançamento desequilibrado e imutabilidade após posting. O teste é transaccional e termina em rollback.
 - M2 — migration `20261208000700_m2_fleet_operations_foundation.sql`: registo multi-tenant de viaturas e motoristas, afectações exclusivas, actividades (viagens, entregas, aluguer, transporte privado e outras) e leituras de odómetro.
 - M2 — `fleet_financial_attributions`: associação de receitas/despesas a viatura, motorista e actividade. Pagamentos electrónicos exigem estado `succeeded`, mesma organização, montante integral, direcção compatível e lançamento contabilístico com a mesma finalidade. Um pagamento só pode ser atribuído uma vez.
-- M2 — segurança e auditoria: RLS por organização; motorista ligado a utilizador só consulta a sua própria ficha, afectações e actividades atribuídas; dados financeiros não podem ser apagados nem alterados, apenas anulados com motivo e actor registados.
+- M2 — segurança e auditoria: RLS por organização e verificação server-side da subscrição em todas as políticas de leitura/escrita da frota; motorista ligado a utilizador só consulta a sua própria ficha, afectações e actividades atribuídas; dados financeiros não podem ser apagados nem alterados, apenas anulados com motivo e actor registados.
 - Teste SQL `supabase/tests/m2_fleet_operations.sql`: cenário de viagem C2B com lançamento no ledger e atribuição financeira à viatura/motorista/actividade; receita manual por transferência; rejeição de referências entre organizações e de montantes divergentes; membership driver activa; exclusividade de afectação; anulação auditada. Atribuições ligadas a pagamentos não podem ser anuladas manualmente sem fluxo de estorno. Preparado para base descartável; ainda não executado.
 - M2 — camada TypeScript `src/modules/fleet`: tipos de domínio, validação de matrícula/ano/telefone/odómetro/finalidade, agregação de receitas e despesas confirmadas por viatura e período, e repositório tenant-scoped para viaturas, motoristas, afectações, actividades e atribuições financeiras.
 - M2 — testes Jest `src/modules/fleet/domain.test.ts`: validação de viaturas e motoristas, cronologia/odómetro, origem e finalidade financeira, e cálculo do resultado por viatura excluindo registos anulados.
@@ -65,11 +65,13 @@ Project ref: `felyxaphbospeubunieb`.
 ## CI e validação
 - O workflow `Meuruca CI` executa `npm install`, `npm run typecheck`, `npm test -- --runInBand` e `npm run build:web`.
 - Execução `47943426740`, commit `f619ce54`: `npm install`, typecheck, Jest e build Web concluídos com sucesso. Esta execução antecede o formulário financeiro manual e as últimas correcções SQL.
-- O HEAD recebeu depois correcções de delimitadores PL/pgSQL, regras de actividade e formulário financeiro manual; a execução CI específica do HEAD mais recente deve ser confirmada. Os testes SQL continuam fora do workflow Node e não foram executados.
+- Execução `47945066890`, commit `7c3d9e9c`: `npm install`, TypeScript, Jest e build Web concluídos com sucesso. Esta execução validou a interface de movimentos manuais, agregação por motorista e navegação mensal, mas antecede a integração RLS do gate e os últimos testes SQL.
+- O HEAD recebeu depois a integração do gate de subscrição nas políticas RLS e o teste SQL correspondente; a execução CI específica do HEAD mais recente deve ser confirmada. Os testes SQL continuam fora do workflow Node e não foram executados.
 - O CI reportou 40 vulnerabilidades transitivas (34 moderate e 6 high) numa instalação anterior. Analisar a árvore de dependências antes de actualizar; não executar `npm audit fix --force` sem revisão de compatibilidade.
 - O preview Vercel READY conhecido é do commit `358b376`, não representa os commits mais recentes.
 - Auth/onboarding ainda precisam de validação end-to-end com variáveis configuradas e utilizador de teste.
-- O gate tem de ser aplicado em cada endpoint/RPC backend protegido; a UI não é controlo de acesso.
+- O gate de subscrição está integrado nas políticas RLS da frota. Os RPCs e Edge Functions que operem com service_role continuam obrigados a verificar o acesso do utilizador/organização; service_role ignora RLS.
+- Consulta SQL somente de leitura ao projecto Supabase ligado: 0 organizações, 0 planos e 0 subscrições. Não foram aplicadas migrations nem alterados dados. A integração RLS nega o acesso à frota quando não existe subscrição; falta definir/provisionar o plano inicial e o período de trial para que novas organizações recebam acesso sem intervenção manual.
 - Pagamentos continuam simulados; as migrations e testes SQL aguardam ambiente de desenvolvimento descartável. O receptor de eventos não é webhook directo da Vodacom. O worker depende de adaptador interno HTTPS ainda não configurado e validado.
 - A fila SQLite ainda não tem sincronizador de rede, integração com formulários, backoff nem resolução de conflitos.
 - Build Android, instalação e testes em dispositivo continuam pendentes.
@@ -89,6 +91,7 @@ Project ref: `felyxaphbospeubunieb`.
 7. Configurar e validar o adaptador interno de consulta M-Pesa; executar o worker sem reenvio automático.
 8. Validar em base descartável as migrations `20261208000100` a `20261208000700` e executar todos os smoke SQL financeiros e operacionais.
 9. Configurar e aprovar o plano de contas por organização antes de activar lançamento automático por finalidade.
-10. Construir os serviços e ecrãs de viaturas, motoristas, afectações e actividades, incluindo estados e validações.
-11. Criar relatórios de receitas, custos e resultado por viatura, motorista e período, excluindo registos anulados.
-12. Integrar a fila SQLite com comandos operacionais e sincronizador seguro; executar build Android e testes em dispositivo.
+10. Definir o plano inicial, limite de viaturas, preço e duração de trial; implementar provisionamento automático de subscrição ao criar organização.
+11. Garantir que cada RPC/Edge Function com service_role verifica o gate usando o contexto autenticado do utilizador.
+12. Completar relatórios por actividade e exportação, anexos/comprovativos e edição auditada de movimentos.
+13. Integrar a fila SQLite com comandos operacionais e sincronizador seguro; executar build Android e testes em dispositivo.
