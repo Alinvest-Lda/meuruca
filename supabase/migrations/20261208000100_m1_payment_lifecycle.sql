@@ -6,15 +6,16 @@ create unique index if not exists payment_provider_transaction_uq
   on public.payment_transactions(provider, provider_transaction_id)
   where provider_transaction_id is not null;
 
+-- Do not use current_user as a privilege signal here. SECURITY DEFINER
+-- routines execute with their owner's role, which could make every caller
+-- appear privileged. Supabase service calls carry the verified JWT role claim.
 create or replace function private.is_trusted_payment_writer()
 returns boolean
 language sql
 stable
 set search_path = ''
 as $$
-  select
-    coalesce(current_setting('request.jwt.claim.role', true), '') = 'service_role'
-    or current_user in ('postgres', 'supabase_admin', 'service_role');
+  select coalesce(current_setting('request.jwt.claim.role', true), '') = 'service_role';
 $$;
 revoke all on function private.is_trusted_payment_writer() from public, anon, authenticated;
 grant execute on function private.is_trusted_payment_writer() to service_role;
@@ -28,8 +29,6 @@ declare
   v_transition_allowed boolean := false;
 begin
   if tg_op = 'INSERT' then
-    -- Authenticated clients have no INSERT privilege/RLS policy. Keep this guard
-    -- as defence in depth in case a future grant is introduced accidentally.
     if not private.is_trusted_payment_writer() then
       raise exception 'Payment transactions must be created by trusted backend operations';
     end if;
@@ -98,8 +97,6 @@ create trigger payment_transaction_lifecycle_guard
   before insert or update or delete on public.payment_transactions
   for each row execute function public.guard_payment_transaction_lifecycle();
 
--- Provider transaction identifiers must be unique per provider (enforced above).
--- Do not grant client write access to provider outcomes.
 revoke insert, update, delete on public.payment_transactions from anon, authenticated;
 grant select on public.payment_transactions to authenticated;
 grant all on public.payment_transactions to service_role;
