@@ -10,7 +10,7 @@ import {
   listFleetActivities, listFleetAssignments, listFleetDrivers,
   listFleetFinancialAttributions, listFleetVehicles,
 } from "@/modules/fleet/repository";
-import { summarizeVehicleFinancials } from "@/modules/fleet/domain";
+import { summarizeDriverFinancials, summarizeVehicleFinancials } from "@/modules/fleet/domain";
 import type {
   FleetActivity, FleetActivityType, FleetDriver, FleetPurposeCode, FleetVehicle, FleetVehicleAssignment, FleetVehicleType,
 } from "@/modules/fleet/types";
@@ -219,6 +219,13 @@ export default function FleetScreen() {
     setOdometerEndByActivity((current) => ({ ...current, [activityId]: "" }));
   }, "Actividade concluída.");
 
+  const driverSummaries = useMemo(() => {
+    const now = new Date();
+    const from = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
+    const to = new Date(now.getFullYear(), now.getMonth() + 1, 1).toISOString();
+    return summarizeDriverFinancials(financial, from, to);
+  }, [financial]);
+
   const selectedVehicle = vehicles.find((item) => item.id === selectedVehicleId);
   const selectedDriver = drivers.find((item) => item.id === selectedDriverId);
 
@@ -396,6 +403,17 @@ export default function FleetScreen() {
             </View>;
           })}
           {summaries.length === 0 ? <Text style={s.empty}>Ainda não existem movimentos financeiros associados a viaturas neste mês.</Text> : null}
+          <Text style={s.sectionTitle}>Resultado por motorista</Text>
+          {driverSummaries.map((summary) => {
+            const driver = drivers.find((item) => item.id === summary.driverId);
+            return <View key={summary.driverId} style={s.item}>
+              <Text style={s.itemTitle}>{driver?.full_name || summary.driverId}</Text>
+              <Text style={s.itemMeta}>Receitas: {money.format(summary.incomeMzn)}</Text>
+              <Text style={s.itemMeta}>Despesas: {money.format(summary.expenseMzn)}</Text>
+              <Text style={s.net}>Resultado: {money.format(summary.netMzn)}</Text>
+            </View>;
+          })}
+          {driverSummaries.length === 0 ? <Text style={s.empty}>Ainda não existem movimentos associados a motoristas neste mês.</Text> : null}
           <Text style={s.sectionTitle}>Movimentos recentes ({financial.length})</Text>
           {financial.slice(0, 20).map((record) => {
             const vehicle = vehicles.find((item) => item.id === record.vehicle_id);
