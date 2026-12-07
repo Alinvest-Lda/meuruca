@@ -158,7 +158,7 @@ create table public.journal_entries (
   created_at timestamptz not null default now(),
   posted_at timestamptz,
   check ((scope = 'organization' and organization_id is not null)
-      or (scope = 'platform' and organization_id is null)),
+      or (scope = 'platform' and organization_id is null))
 );
 create unique index journal_entries_org_idempotency_uq
   on public.journal_entries(organization_id, idempotency_key) where scope = 'organization';
