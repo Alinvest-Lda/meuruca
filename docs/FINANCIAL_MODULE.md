@@ -49,4 +49,6 @@ A tabela `fleet_financial_attributions` liga uma receita ou despesa à viatura, 
 
 Os registos financeiros não podem ser apagados nem ter os seus dados de origem alterados. Uma correcção é feita por anulação auditada, com actor, data e motivo; o movimento original permanece no histórico. Os totais por viatura, motorista e período devem excluir registos anulados.
 
-O M2 introduz a estrutura de dados e as regras de integridade; ainda não representa os ecrãs, formulários operacionais, relatórios de rentabilidade nem sincronização offline.
+Os registos manuais (dinheiro, transferência ou outro) servem para controlo operacional e não são automaticamente lançados no ledger contabilístico. O lançamento no ledger exige um fluxo contabilístico próprio e mapeamento aprovado; não se deve confundir uma despesa registada com um movimento já contabilizado.
+
+O M2 já inclui um primeiro ecrã móvel para consultar e registar viaturas e motoristas, afectar motoristas, iniciar actividades e consultar o resultado mensal por viatura. A estrutura SQL, contudo, ainda aguarda validação numa base descartável; o ecrã depende da aplicação das migrations. A edição/fecho de actividades, formulários completos de despesas e receitas, relatórios avançados e sincronização offline continuam pendentes.
