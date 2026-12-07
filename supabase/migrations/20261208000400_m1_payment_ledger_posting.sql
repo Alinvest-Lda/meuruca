@@ -45,6 +45,7 @@ declare
   v_debit public.ledger_accounts%rowtype;
   v_credit public.ledger_accounts%rowtype;
   v_existing_entry uuid;
+  v_existing_purpose text;
   v_entry_id uuid;
 begin
   if not private.is_trusted_payment_writer() then
@@ -82,11 +83,15 @@ begin
     raise exception 'Only confirmed successful payments may be posted to the ledger';
   end if;
 
-  select p.journal_entry_id into v_existing_entry
+  select p.journal_entry_id, p.purpose_code
+    into v_existing_entry, v_existing_purpose
   from public.payment_ledger_postings p
   where p.payment_transaction_id = v_payment.id;
 
   if found then
+    if v_existing_purpose is distinct from p_purpose_code then
+      raise exception 'Payment was already posted with a different business purpose';
+    end if;
     return query select v_existing_entry, true;
     return;
   end if;
