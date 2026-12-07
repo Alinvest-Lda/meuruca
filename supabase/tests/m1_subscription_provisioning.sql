@@ -11,6 +11,9 @@ declare
   v_subscription public.subscriptions%rowtype;
   v_now timestamptz := now();
 begin
+  -- Isolate the fixture from any pre-existing default plan; rollback restores it.
+  update public.subscription_plans set is_default = false where is_default;
+
   select id into v_user_id from auth.users order by created_at limit 1;
   if v_user_id is null then
     raise notice 'SKIP: no auth.users fixture available';
