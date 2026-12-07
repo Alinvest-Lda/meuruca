@@ -65,7 +65,8 @@ begin
     v_payment.payment_transaction_id,
     'eeeeeeee-0001-4000-8000-000000000001',
     'eeeeeeee-0001-4000-8000-000000000002',
-    'Cobrança confirmada - teste de integração'
+    'Cobrança confirmada - teste de integração',
+    'trip_income'
   );
 
   if v_posting.reused then
@@ -77,7 +78,8 @@ begin
     v_payment.payment_transaction_id,
     'eeeeeeee-0001-4000-8000-000000000001',
     'eeeeeeee-0001-4000-8000-000000000002',
-    'Cobrança confirmada - teste de integração'
+    'Cobrança confirmada - teste de integração',
+    'trip_income'
   );
 
   if not v_replay.reused or v_replay.journal_entry_id <> v_posting.journal_entry_id then
