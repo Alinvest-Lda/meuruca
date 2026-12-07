@@ -67,10 +67,12 @@ begin
   end if;
 
   if p_provider is null
+     or p_status is null
      or p_provider_event_id is null or length(trim(p_provider_event_id)) = 0
      or p_internal_reference is null or length(trim(p_internal_reference)) = 0
      or p_status not in ('pending','succeeded','failed','expired','reversed')
-     or p_amount is null or p_amount <= 0 then
+     or p_amount is null or p_amount <= 0
+     or (p_provider_transaction_id is not null and length(trim(p_provider_transaction_id)) = 0) then
     raise exception 'Invalid provider event';
   end if;
 
@@ -133,6 +135,12 @@ begin
      and p_provider_transaction_id is not null
      and v_payment.provider_transaction_id <> p_provider_transaction_id then
     raise exception 'Provider transaction reference mismatch';
+  end if;
+
+  if v_payment.external_reference is not null
+     and p_external_reference is not null
+     and v_payment.external_reference <> p_external_reference then
+    raise exception 'Provider external reference mismatch';
   end if;
 
   update public.payment_transactions
