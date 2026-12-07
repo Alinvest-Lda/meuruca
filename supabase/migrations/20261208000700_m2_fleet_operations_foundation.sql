@@ -355,6 +355,9 @@ begin
      or new.void_reason is null or length(trim(new.void_reason)) not between 3 and 500 then
     raise exception 'Only a confirmed attribution may be voided once with a reason';
   end if;
+  if old.payment_transaction_id is not null then
+    raise exception 'Payment-linked attribution must be voided through the payment reversal workflow';
+  end if;
   if auth.uid() is not null and new.voided_by <> auth.uid() then
     raise exception 'Voiding actor must match the authenticated user';
   end if;
