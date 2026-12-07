@@ -1,43 +1,42 @@
-# Registo de implementação M1 — 07 Dezembro 2026
+# Registo de implementação M1 — 08 Dezembro 2026
 
-## Implementado no repositório
-- Estrutura Expo Router + React Native + TypeScript, Android-first.
-- Exportação Web estática para preview e workflow GitHub Actions.
-- Projecto Vercel `meuruca` ligado ao repositório; produção associada a `main`, previews habilitados.
-- Ecrã inicial com autenticação Supabase: início de sessão, registo, recuperação de palavra-passe, persistência de sessão e logout.
-- Armazenamento de sessão com SecureStore em Android/iOS e storage do browser em Web.
-- Modelo Supabase de identidade, organizações, memberships, RLS, ledger de dupla entrada, beneficiários, transacções e subscrições.
-- Hardening de memberships, protecção da identidade do proprietário, integridade tenant de beneficiários de pagamento e privilégios SQL explícitos.
-- Teste SQL reproduzível para isolamento entre organizações e posting do ledger: `supabase/tests/m1_tenant_ledger_smoke.sql`.
+## Implementado
+- Expo Router + React Native + TypeScript, Android-first, com exportação Web.
+- Autenticação Supabase no ecrã inicial: login, registo, recuperação de palavra-passe, sessão persistente e logout.
+- Modelo de identidade, organizações, memberships, RLS, ledger de dupla entrada, pagamentos e subscrições.
+- Hardening de memberships, identidade do proprietário, integridade tenant de beneficiários e privilégios SQL.
+- Índices de chaves estrangeiras identificadas.
+- RPC `check_subscription_access` e Edge Function `subscription-access` (JWT obrigatório), com regras server-side para período activo, tolerância de cinco dias e acesso restrito a pagamentos/subscrição/suporte/essenciais.
+- Contrato TypeScript de pagamentos, máquina de estados e adaptador M-Pesa simulado para C2B collection e B2C payout.
+- Contrato funcional documentado em `docs/PAYMENT_PROVIDER_CONTRACT.md`.
 
-## Validação efectuada
-- GitHub Actions: execução #10 concluiu com sucesso os passos `npm install`, `npm run typecheck` e `npm run build:web` para o commit daquela execução.
-- Execução CI #18 para as alterações recentes foi iniciada; na última consulta, `npm install` ainda estava em curso. Não declarar o novo ecrã Auth validado até o workflow terminar.
-- Vercel: primeiro preview chegou a READY no commit inicial. Os commits recentes requerem preview próprio e validação da nova versão.
-- Supabase `meuruca` (project ref `felyxaphbospeubunieb`): cinco migrations registadas, incluindo hardening de memberships e pagamentos.
-- Verificação SQL de catálogo confirmou 11/11 tabelas esperadas com RLS activo e os três triggers de hardening presentes.
-- Supabase Issues: verificações de segurança, performance e saúde concluídas; zero findings retornados com severidade warning ou superior na consulta.
-- O teste smoke de isolamento e ledger foi executado anteriormente com dois tenants e rollback. A tentativa de o repetir por execução SQL automatizada nesta sessão foi bloqueada; não contar como nova execução.
+## Estado confirmado no Supabase
+Project ref: `felyxaphbospeubunieb`.
+- 7 migrations registadas, incluindo `m1_subscription_access_gate`.
+- Edge Function `subscription-access` activa, versão 1, com verificação JWT activada.
+- As 11 tabelas centrais permanecem com RLS activo, segundo a verificação de catálogo anterior.
+- A função de acesso à subscrição foi aplicada no projecto; ainda não foi exercitada com utilizadores reais e organizações de teste.
 
-## Ainda não validado / pendente
-- Testes end-to-end de Auth via aplicação e confirmação de e-mail/recuperação.
-- Configuração das variáveis públicas Supabase em ambientes Expo/Vercel; sem elas a aplicação mostra um aviso de configuração e não permite autenticação.
-- Testes automatizados de permissões por API/PostgREST, escalada de privilégios e alterações de memberships.
-- Testes de concorrência, reversões, idempotência e integridade de beneficiários.
-- Serviço backend de subscrições e bloqueio server-side em todas as operações protegidas.
-- Adaptadores simulados M-Pesa C2B/B2C, callbacks e reconciliação.
-- Persistência SQLite, fila offline e sincronização.
-- Build Android nativo e testes em dispositivo.
+## Validação e limitações
+- CI anterior concluiu com sucesso `npm install`, `typecheck` e `build:web` no commit inicial da fundação.
+- Os workflows mais recentes estavam em fila/em execução ou cancelados na última verificação; não declarar o estado actual do código como validado até um workflow completo passar.
+- O preview READY conhecido é do commit anterior `358b376`; não representa ainda o código mais recente.
+- Auth ainda precisa de validação end-to-end com variáveis Expo/Supabase configuradas.
+- O gate de subscrição é um endpoint de avaliação; cada operação backend protegida tem de o invocar ou aplicar a mesma regra. A UI isoladamente não constitui controlo de acesso.
+- O adaptador M-Pesa é exclusivamente simulado: não chama a Vodacom e não movimenta dinheiro.
+- Ainda não há callbacks reais, reconciliação, nem adaptador real C2B/B2C.
+- O teste SQL smoke multi-tenant foi executado anteriormente com rollback; a repetição nesta sessão não foi concluída.
+- SQLite/offline, sincronização, build Android e testes em dispositivo continuam pendentes.
 
 ## Segurança e operação
-- Não expor service-role nem credenciais M-Pesa no cliente.
-- Não activar pagamentos reais antes de validar limites, callbacks, credenciais e autorização de produção.
-- Não integrar na `main` nem publicar em produção sem validação e aprovação explícita do milestone.
+- Nunca colocar service-role, tokens ou credenciais M-Pesa no cliente.
+- Não activar pagamentos reais antes de confirmar credenciais, endpoints C2B/B2C, limites, callbacks, reconciliação e autorização de produção.
+- Não integrar na `main` nem publicar em produção sem validação e aprovação explícita do M1.
 
-## Próximos critérios técnicos
-1. Validar o novo fluxo Auth com variáveis de ambiente e testes de sessão.
-2. Implementar o serviço de subscrição e autorização server-side.
-3. Completar contratos e adaptadores simulados C2B/B2C.
-4. Completar SQLite/offline e sincronização idempotente.
-5. Executar testes end-to-end e Android build.
-6. Abrir PR de M1 apenas quando todos os critérios de fecho estiverem evidenciados.
+## Próximos blocos de fecho
+1. Corrigir e testar integração do Auth com organizações e memberships.
+2. Integrar o gate de subscrição em cada endpoint/RPC protegido.
+3. Completar a persistência idempotente da máquina de estados e os testes de transição.
+4. Desenvolver adaptadores reais M-Pesa apenas após validação técnica e operacional.
+5. Implementar SQLite, fila offline e sincronização segura.
+6. Executar CI completo, testes de isolamento, testes de API e build Android.
