@@ -1,6 +1,7 @@
 import {
   assertOrganizationId,
   summarizeVehicleFinancials,
+  summarizeDriverFinancials,
   validateDriverInput,
   validateActivityInput,
   validateFinancialAttributionInput,
@@ -95,5 +96,22 @@ describe("vehicle financial summary", () => {
 
   it("rejects an invalid reporting period", () => {
     expect(() => summarizeVehicleFinancials([], "2027-01-01", "2026-01-01")).toThrow();
+  });
+
+  it("aggregates confirmed income and expenses by driver for the selected period", () => {
+    const records = [
+      { ...base, id: "d1", driver_id: "driver-1", amount: 700 },
+      { ...base, id: "d2", driver_id: "driver-1", record_type: "expense",
+        purpose_code: "fuel_expense", amount: 200 },
+      { ...base, id: "d3", driver_id: "driver-2", amount: 400 },
+      { ...base, id: "d4", driver_id: "driver-1", status: "voided", amount: 900 },
+      { ...base, id: "d5", driver_id: "driver-1", occurred_at: "2027-01-01T00:00:00.000Z" },
+    ] as FleetFinancialAttribution[];
+
+    expect(summarizeDriverFinancials(records, "2026-12-01T00:00:00.000Z", "2027-01-01T00:00:00.000Z"))
+      .toEqual([
+        { driverId: "driver-1", incomeMzn: 700, expenseMzn: 200, netMzn: 500, records: 2 },
+        { driverId: "driver-2", incomeMzn: 400, expenseMzn: 0, netMzn: 400, records: 1 },
+      ]);
   });
 });
