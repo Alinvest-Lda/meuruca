@@ -3,6 +3,10 @@
 
 create extension if not exists pgcrypto;
 
+create schema if not exists private;
+revoke all on schema private from public, anon;
+grant usage on schema private to authenticated;
+
 create type public.organization_role as enum ('owner', 'admin', 'finance', 'manager', 'driver', 'client');
 create type public.ledger_scope as enum ('organization', 'platform');
 create type public.journal_status as enum ('draft', 'posted');
@@ -43,13 +47,13 @@ create table public.organization_memberships (
 create index organization_memberships_user_idx
   on public.organization_memberships(user_id, organization_id) where is_active;
 
-create or replace function public.is_org_member(p_organization_id uuid)
+create or replace function private.is_org_member(p_organization_id uuid)
 returns boolean
 language sql
 stable
 security definer
-set search_path = public, pg_temp
-as $$
+set search_path = ''
+as $
   select exists (
     select 1 from public.organization_memberships m
     where m.organization_id = p_organization_id
@@ -58,7 +62,7 @@ as $$
   );
 $$;
 
-create or replace function public.has_org_role(
+create or replace function private.has_org_role(
   p_organization_id uuid,
   p_roles public.organization_role[]
 )
@@ -78,7 +82,7 @@ as $$
 $$;
 
 revoke all on function public.is_org_member(uuid) from public;
-revoke all on function public.has_org_role(uuid, public.organization_role[]) from public;
+revoke all on function private.has_org_role(uuid, public.organization_role[]) from public;
 grant execute on function public.is_org_member(uuid) to authenticated;
 grant execute on function public.has_org_role(uuid, public.organization_role[]) to authenticated;
 
@@ -86,15 +90,16 @@ create or replace function public.handle_new_auth_user()
 returns trigger
 language plpgsql
 security definer
-set search_path = public, pg_temp
-as $$
+set search_path = ''
+as $
 begin
   insert into public.profiles (id, full_name)
   values (new.id, nullif(new.raw_user_meta_data ->> 'full_name', ''))
   on conflict (id) do nothing;
   return new;
 end;
-$$;
+$;
+revoke all on function public.handle_new_auth_user() from public, anon, authenticated;
 
 drop trigger if exists on_auth_user_created_meuruca on auth.users;
 create trigger on_auth_user_created_meuruca
@@ -105,15 +110,16 @@ create or replace function public.create_owner_membership()
 returns trigger
 language plpgsql
 security definer
-set search_path = public, pg_temp
-as $$
+set search_path = ''
+as $
 begin
   insert into public.organization_memberships (organization_id, user_id, role)
   values (new.id, new.owner_user_id, 'owner')
   on conflict (organization_id, user_id) do nothing;
   return new;
 end;
-$$;
+$;
+revoke all on function public.create_owner_membership() from public, anon, authenticated;
 
 create trigger organization_owner_membership
   after insert on public.organizations
@@ -153,8 +159,11 @@ create table public.journal_entries (
   posted_at timestamptz,
   check ((scope = 'organization' and organization_id is not null)
       or (scope = 'platform' and organization_id is null)),
-  unique (scope, organization_id, idempotency_key)
 );
+create unique index journal_entries_org_idempotency_uq
+  on public.journal_entries(organization_id, idempotency_key) where scope = 'organization';
+create unique index journal_entries_platform_idempotency_uq
+  on public.journal_entries(idempotency_key) where scope = 'platform';
 
 create table public.journal_lines (
   id uuid primary key default gen_random_uuid(),
@@ -171,11 +180,40 @@ create index journal_entries_org_created_idx
   on public.journal_entries(organization_id, created_at desc);
 create index journal_lines_entry_idx on public.journal_lines(journal_entry_id);
 
+create or replace function public.validate_journal_line_tenant()
+returns trigger
+language plpgsql
+set search_path = ''
+as $
+declare
+  v_entry public.journal_entries%rowtype;
+  v_account public.ledger_accounts%rowtype;
+begin
+  select * into v_entry from public.journal_entries where id = new.journal_entry_id;
+  select * into v_account from public.ledger_accounts where id = new.ledger_account_id;
+  if v_entry.id is null or v_account.id is null then
+    raise exception 'Journal entry or ledger account not found';
+  end if;
+  if v_entry.status <> 'draft' then
+    raise exception 'Lines can only be added to draft entries';
+  end if;
+  if v_entry.scope <> v_account.scope
+     or v_entry.organization_id is distinct from v_account.organization_id then
+    raise exception 'Ledger account does not belong to the journal entry scope';
+  end if;
+  return new;
+end;
+$;
+revoke all on function public.validate_journal_line_tenant() from public, anon, authenticated;
+create trigger journal_line_tenant_guard
+  before insert or update on public.journal_lines
+  for each row execute function public.validate_journal_line_tenant();
+
 create or replace function public.guard_posted_journal_mutation()
 returns trigger
 language plpgsql
-set search_path = public, pg_temp
-as $$
+set search_path = ''
+as $
 declare
   v_entry_id uuid;
   v_status public.journal_status;
@@ -193,7 +231,8 @@ begin
   if tg_op = 'DELETE' then return old; end if;
   return new;
 end;
-$$;
+$;
+revoke all on function public.guard_posted_journal_mutation() from public, anon, authenticated;
 
 create trigger journal_entry_immutable
   before update or delete on public.journal_entries
@@ -206,8 +245,8 @@ create or replace function public.post_journal_entry(p_entry_id uuid)
 returns void
 language plpgsql
 security definer
-set search_path = public, pg_temp
-as $$
+set search_path = ''
+as $
 declare
   v_entry public.journal_entries%rowtype;
   v_lines integer;
@@ -226,7 +265,7 @@ begin
        array['owner','admin','finance']::public.organization_role[]) then
     raise exception 'Insufficient permission to post this entry';
   end if;
-  if v_entry.scope = 'platform' and auth.role() <> 'service_role' then
+  if v_entry.scope = 'platform' and current_setting('request.jwt.claim.role', true) <> 'service_role' then
     raise exception 'Platform ledger is restricted to trusted server operations';
   end if;
 
@@ -245,7 +284,7 @@ begin
 end;
 $$;
 
-revoke all on function public.post_journal_entry(uuid) from public;
+revoke all on function public.post_journal_entry(uuid) from public, anon;
 grant execute on function public.post_journal_entry(uuid) to authenticated, service_role;
 
 create table public.payment_beneficiaries (
