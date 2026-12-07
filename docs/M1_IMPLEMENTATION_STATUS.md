@@ -25,7 +25,8 @@ O subcritério de pagamentos evoluiu com a persistência remota idempotente, fin
 - Onboarding pós-login: listagem e criação de organizações; trigger de membership do proprietário.
 - Modelo de identidade, organizações, memberships, RLS, ledger de dupla entrada, pagamentos e subscrições.
 - Migration `20261208000800_m1_subscription_auto_provisioning.sql`: provisionamento automático da subscrição na criação de organização, condicionado a um plano activo marcado como predefinido e a uma duração de trial configurada. Não define preço, limite de viaturas nem duração comercial por omissão; sem configuração, o onboarding termina sem subscrição e o gate mantém o acesso à aplicação fechado. Um plano com zero dias de trial cria subscrição suspensa, aguardando activação após pagamento.
-- Teste transaccional `supabase/tests/m1_subscription_provisioning.sql`: valida ausência de subscrição sem plano predefinido, atribuição do plano com trial de sete dias e estado restrito quando o trial é zero. Usa fixtures temporárias e rollback; ainda não executado.
+- Migration `20261208000900_m1_subscription_provisioning_backfill.sql`: RPC `provision_missing_default_subscriptions` exclusiva de `service_role`, com lote limitado (1–500), que atribui o plano activo predefinido às organizações sem subscrição criadas antes da configuração comercial. Sem plano/trial configurado, não altera dados; não define preços nem limites.
+- Teste transaccional `supabase/tests/m1_subscription_provisioning.sql`: valida ausência de subscrição sem plano predefinido, backfill de uma organização antiga, atribuição do plano com trial de sete dias e estado restrito quando o trial é zero. Usa fixtures temporárias e rollback; ainda não executado.
 - Hardening de memberships, identidade do proprietário, integridade tenant de beneficiários e privilégios SQL.
 - RPC `check_subscription_access` e Edge Function `subscription-access` com JWT obrigatório, período activo, tolerância de cinco dias e modo restrito.
 - Verificação de privilégios: anon não executa o gate; authenticated e service_role podem. 11/11 tabelas centrais com RLS activo.
@@ -68,6 +69,7 @@ Project ref: `felyxaphbospeubunieb`.
 - O workflow `Meuruca CI` executa `npm install`, `npm run typecheck`, `npm test -- --runInBand` e `npm run build:web`.
 - Execução `47943426740`, commit `f619ce54`: `npm install`, typecheck, Jest e build Web concluídos com sucesso. Esta execução antecede o formulário financeiro manual e as últimas correcções SQL.
 - Execução `47945066890`, commit `7c3d9e9c`: `npm install`, TypeScript, Jest e build Web concluídos com sucesso. Esta execução validou a interface de movimentos manuais, agregação por motorista e navegação mensal, mas antecede a integração RLS do gate e os últimos testes SQL.
+- Execução `47947134089`: `npm install`, typecheck, Jest e build Web concluídos com sucesso no bloco de hardening anterior; esta execução antecede a migration de backfill e a actualização do teste de provisionamento. O commit mais recente ainda não tem execução CI confirmada.
 - O HEAD recebeu depois a integração do gate de subscrição nas políticas RLS e o teste SQL correspondente; a execução CI específica do HEAD mais recente deve ser confirmada. Os testes SQL continuam fora do workflow Node e não foram executados.
 - O CI reportou 40 vulnerabilidades transitivas (34 moderate e 6 high) numa instalação anterior. Analisar a árvore de dependências antes de actualizar; não executar `npm audit fix --force` sem revisão de compatibilidade.
 - O preview Vercel READY conhecido é do commit `358b376`, não representa os commits mais recentes.
@@ -93,7 +95,7 @@ Project ref: `felyxaphbospeubunieb`.
 7. Configurar e validar o adaptador interno de consulta M-Pesa; executar o worker sem reenvio automático.
 8. Validar em base descartável as migrations `20261208000100` a `20261208000700` e executar todos os smoke SQL financeiros e operacionais.
 9. Configurar e aprovar o plano de contas por organização antes de activar lançamento automático por finalidade.
-10. Configurar o plano inicial (preço, limite de viaturas, duração de trial e estado predefinido) e validar o provisionamento automático de subscrição ao criar organização.
+10. Configurar o plano inicial (preço, limite de viaturas, duração de trial e estado predefinido) e validar o provisionamento automático e o backfill controlado de subscrições.
 11. Garantir que cada RPC/Edge Function com service_role verifica o gate usando o contexto autenticado do utilizador.
 12. Completar relatórios por actividade e exportação, anexos/comprovativos e edição auditada de movimentos.
 13. Integrar a fila SQLite com comandos operacionais e sincronizador seguro; executar build Android e testes em dispositivo.
