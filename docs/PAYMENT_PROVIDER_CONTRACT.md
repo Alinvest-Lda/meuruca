@@ -58,3 +58,20 @@ A RPC de criação também exige e persiste o MSISDN no formato `258XXXXXXXXX`, 
 A RPC valida também que `p_created_by`, quando informado, é membro activo da organização indicada. A chave idempotente é globalmente única na tabela, pelo que os clientes backend devem gerar chaves imprevisíveis e únicas por operação; nunca reutilizar uma chave para outra operação.
 
 O teste transaccional `supabase/tests/m1_payment_idempotency.sql` cobre repetição exacta, conflito de payload, associação do criador, validação do destino B2C, transições de estado e imutabilidade do histórico. Deve ser executado apenas num ambiente de desenvolvimento descartável, depois de aplicar as migrations correspondentes.
+
+
+## Eventos do provedor e reconciliação
+
+A migration \`20261208000300_m1_provider_events_reconciliation.sql\` introduz:
+- \`apply_payment_provider_event\`, RPC restrita a \`service_role\`;
+- idempotência por \`provider + provider_event_id\`, com fingerprint do conteúdo;
+- validação da referência interna, provedor, montante e referências externas/da transacção;
+- aplicação apenas de estados finais/intermédios permitidos pela máquina de estados;
+- tabela append-only \`payment_provider_events\`, além do histórico de alterações da transacção;
+- \`list_payment_reconciliation_candidates\`, que devolve operações M-Pesa pendentes/indeterminadas antigas para consulta pelo backend, sem reenviar pagamentos.
+
+A Edge Function \`payment-provider-event\` é um receptor de eventos de um gateway de integração controlado pela ALINVEST. Exige o segredo \`MEURUCA_PAYMENT_EVENT_GATEWAY_TOKEN\` no cabeçalho \`x-meuruca-event-token\` e usa a service role apenas no servidor. O segredo deve ser configurado nos secrets do Supabase e nunca no cliente.
+
+**Limite de integração:** este receptor ainda não representa um webhook directo validado da Vodacom. A autenticação nativa, assinatura/cabeçalhos, formato do payload, política de retries e endpoints de consulta da Vodacom têm de ser confirmados documentalmente e implementados no adaptador próprio antes de ligar o fornecedor. Não configurar a Vodacom para enviar eventos directamente para este endpoint sem essa validação.
+
+A reconciliação apenas lista operações antigas. Um worker backend deve consultar o estado no provedor, validar a resposta e só depois chamar a RPC de aplicação do evento. Não há reenvio automático de operações \`pending\` ou \`indeterminate\`.
