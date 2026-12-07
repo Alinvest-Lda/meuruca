@@ -92,7 +92,7 @@ Deno.serve(async (req: Request) => {
         method: "POST",
         headers: {
           "content-type": "application/json",
-          "authorization": \`Bearer \${adapterToken}\`,
+          authorization: 'Bearer ' + adapterToken,
         },
         body: JSON.stringify({
           provider: candidate.provider,
