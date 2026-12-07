@@ -27,6 +27,14 @@ declare
   v_rejected boolean := false;
   v_event_count integer;
 begin
+  -- Regression guard: SECURITY DEFINER ownership must not make an authenticated
+  -- JWT appear to be a trusted service caller.
+  perform set_config('request.jwt.claim.role','authenticated',true);
+  if private.is_trusted_payment_writer() then
+    raise exception 'Authenticated JWT was incorrectly treated as trusted';
+  end if;
+  perform set_config('request.jwt.claim.role','service_role',true);
+
   -- First C2B request is persisted exactly once.
   select * into v_first
   from public.create_payment_request(
