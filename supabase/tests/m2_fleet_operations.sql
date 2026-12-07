@@ -47,7 +47,7 @@ insert into public.fleet_vehicle_assignments(
 );
 
 -- A driver login must be an active driver membership, not an arbitrary auth user.
-do $
+do $m2$
 declare v_rejected boolean := false;
 begin
   begin
@@ -68,7 +68,7 @@ values ('cdcd0000-0002-4000-8000-000000000002',
         'cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd',
         '88888888-8888-4888-8888-888888888888','Segundo Motorista');
 
-do $
+do $m2$
 declare v_rejected boolean := false;
 begin
   begin
