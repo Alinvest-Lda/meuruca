@@ -40,6 +40,7 @@ create index if not exists payment_account_mappings_org_active_idx
 alter table public.payment_account_mappings enable row level security;
 revoke all on public.payment_account_mappings from public, anon;
 grant select, insert, update, delete on public.payment_account_mappings to authenticated;
+grant all on public.payment_account_mappings to service_role;
 
 create policy "payment_account_mappings_read_finance"
   on public.payment_account_mappings
