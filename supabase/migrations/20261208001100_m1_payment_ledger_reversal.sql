@@ -3,7 +3,7 @@
 
 -- Trusted backend posting is permitted only for verified service_role requests.
 -- Interactive users still need owner/admin/finance membership.
-create or replace function public.post_journal_entry(p_entry_id uuid)
+create or replace function private.post_journal_entry(p_entry_id uuid)
 returns void
 language plpgsql
 security definer
@@ -50,8 +50,8 @@ begin
 end;
 $$;
 
-revoke all on function public.post_journal_entry(uuid) from public, anon;
-grant execute on function public.post_journal_entry(uuid) to authenticated, service_role;
+revoke all on function private.post_journal_entry(uuid) from public, anon, authenticated;
+grant execute on function private.post_journal_entry(uuid) to service_role;
 
 create table if not exists public.payment_ledger_reversals (
   id uuid primary key default gen_random_uuid(),
@@ -188,7 +188,7 @@ begin
   from public.journal_lines l
   where l.journal_entry_id = v_original.id;
 
-  perform public.post_journal_entry(v_reversal_id);
+  perform private.post_journal_entry(v_reversal_id);
 
   insert into public.payment_ledger_reversals (
     payment_transaction_id, organization_id,
