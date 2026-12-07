@@ -145,8 +145,10 @@ $$;
 
 revoke all on function public.post_confirmed_payment_to_ledger(uuid, uuid, uuid, text, text)
   from public, anon, authenticated;
-grant execute on function public.post_confirmed_payment_to_ledger(uuid, uuid, uuid, text, text)
-  to service_role;
+-- Internal helper: only the owner-executed purpose-mapping RPC may call this.
+-- Do not expose arbitrary account selection through PostgREST/service_role.
+revoke all on function public.post_confirmed_payment_to_ledger(uuid, uuid, uuid, text, text)
+  from public, anon, authenticated, service_role;
 
 comment on function public.post_confirmed_payment_to_ledger(uuid, uuid, uuid, text, text)
   is 'Posts a confirmed tenant payment exactly once with a required purpose code. Trusted backend supplies debit/credit accounts from an approved mapping; never assumes collections are revenue or payouts are expenses.';
