@@ -40,7 +40,7 @@ insert into public.fleet_vehicle_assignments(
 
 insert into public.fleet_activities(
   id,organization_id,vehicle_id,driver_id,activity_type,status,
-  started_at,origin_label,destination_label,odometer_start
+  started_at,completed_at,origin_label,destination_label,odometer_start
 ) values (
   'cdcd0000-0003-4000-8000-000000000001',
   'cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd',
