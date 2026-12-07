@@ -3,6 +3,7 @@ import type {
   FleetPurposeCode,
   VehicleFinancialSummary,
   FleetActivityType,
+  DriverFinancialSummary,
 } from "./types";
 
 const incomePurposes: readonly FleetPurposeCode[] = [
@@ -134,4 +135,32 @@ export function summarizeVehicleFinancials(
     totals.set(record.vehicle_id, current);
   }
   return [...totals.values()].sort((a, b) => a.vehicleId.localeCompare(b.vehicleId));
+}
+
+
+export function summarizeDriverFinancials(
+  records: readonly FleetFinancialAttribution[],
+  fromInclusive: string,
+  toExclusive: string,
+): DriverFinancialSummary[] {
+  const from = Date.parse(fromInclusive);
+  const to = Date.parse(toExclusive);
+  if (!Number.isFinite(from) || !Number.isFinite(to) || from >= to) {
+    throw new Error("O intervalo de datas indicado não é válido.");
+  }
+  const totals = new Map<string, DriverFinancialSummary>();
+  for (const record of records) {
+    if (record.status !== "confirmed" || !record.driver_id) continue;
+    const occurredAt = Date.parse(record.occurred_at);
+    if (!Number.isFinite(occurredAt) || occurredAt < from || occurredAt >= to) continue;
+    const current = totals.get(record.driver_id) ?? {
+      driverId: record.driver_id, incomeMzn: 0, expenseMzn: 0, netMzn: 0, records: 0,
+    };
+    if (record.record_type === "income") current.incomeMzn += record.amount;
+    else current.expenseMzn += record.amount;
+    current.netMzn = current.incomeMzn - current.expenseMzn;
+    current.records += 1;
+    totals.set(record.driver_id, current);
+  }
+  return [...totals.values()].sort((a, b) => a.driverId.localeCompare(b.driverId));
 }
