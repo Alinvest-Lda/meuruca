@@ -90,3 +90,11 @@ export interface FleetVehicleAssignment {
   ended_at: string | null;
   status: "active" | "closed";
 }
+
+export interface DriverFinancialSummary {
+  driverId: string;
+  incomeMzn: number;
+  expenseMzn: number;
+  netMzn: number;
+  records: number;
+}
