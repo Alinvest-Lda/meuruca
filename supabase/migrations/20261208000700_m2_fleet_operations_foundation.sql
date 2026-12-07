@@ -52,7 +52,7 @@ create table public.fleet_vehicle_assignments (
   created_by uuid references auth.users(id),
   created_at timestamptz not null default now(),
   check (ended_at is null or ended_at >= started_at),
-  check ((status = 'active' and ended_at is null) or status = 'closed')
+  check ((status = 'active' and ended_at is null) or (status = 'closed' and ended_at is not null))
 );
 
 create unique index fleet_one_active_driver_per_vehicle
@@ -81,6 +81,8 @@ create table public.fleet_activities (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   check (completed_at is null or started_at is null or completed_at >= started_at),
+  check (status <> 'in_progress' or started_at is not null),
+  check (status <> 'completed' or (started_at is not null and completed_at is not null)),
   check (odometer_end is null or odometer_start is null or odometer_end >= odometer_start)
 );
 
@@ -285,10 +287,18 @@ begin
   end if;
 
   if old.status <> 'confirmed' or new.status <> 'voided'
-     or new.voided_at is null or new.voided_by is null
+     or new.voided_by is null
      or new.void_reason is null or length(trim(new.void_reason)) not between 3 and 500 then
     raise exception 'Only a confirmed attribution may be voided once with a reason';
   end if;
+  if auth.uid() is not null and new.voided_by <> auth.uid() then
+    raise exception 'Voiding actor must match the authenticated user';
+  end if;
+  if auth.uid() is null
+     and current_setting('request.jwt.claim.role', true) <> 'service_role' then
+    raise exception 'A trusted backend actor is required to void this record';
+  end if;
+  new.voided_at := now();
 
   return new;
 end;
