@@ -5,12 +5,14 @@ import {
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { supabase } from "@/lib/supabase";
 import {
+  closeFleetAssignment, completeFleetActivity,
   createFleetActivity, createFleetAssignment, createFleetDriver, createFleetVehicle,
-  listFleetActivities, listFleetDrivers, listFleetFinancialAttributions, listFleetVehicles,
+  listFleetActivities, listFleetAssignments, listFleetDrivers,
+  listFleetFinancialAttributions, listFleetVehicles,
 } from "@/modules/fleet/repository";
 import { summarizeVehicleFinancials } from "@/modules/fleet/domain";
 import type {
-  FleetActivity, FleetActivityType, FleetDriver, FleetVehicle, FleetVehicleType,
+  FleetActivity, FleetActivityType, FleetDriver, FleetVehicle, FleetVehicleAssignment, FleetVehicleType,
 } from "@/modules/fleet/types";
 
 type Tab = "vehicles" | "drivers" | "activities" | "finance";
@@ -35,6 +37,7 @@ export default function FleetScreen() {
   const [vehicles, setVehicles] = useState<FleetVehicle[]>([]);
   const [drivers, setDrivers] = useState<FleetDriver[]>([]);
   const [activities, setActivities] = useState<FleetActivity[]>([]);
+  const [assignments, setAssignments] = useState<FleetVehicleAssignment[]>([]);
   const [financial, setFinancial] = useState<Awaited<ReturnType<typeof listFleetFinancialAttributions>>>([]);
   const [userId, setUserId] = useState("");
   const [loading, setLoading] = useState(true);
@@ -53,21 +56,25 @@ export default function FleetScreen() {
   const [selectedVehicleId, setSelectedVehicleId] = useState("");
   const [selectedDriverId, setSelectedDriverId] = useState("");
   const [activityType, setActivityType] = useState<FleetActivityType>("trip");
+  const [odometerStart, setOdometerStart] = useState("");
+  const [odometerEndByActivity, setOdometerEndByActivity] = useState<Record<string, string>>({});
 
   const reload = useCallback(async () => {
     if (!supabase || !organizationId) return;
     const now = new Date();
     const from = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
     const to = new Date(now.getFullYear(), now.getMonth() + 1, 1).toISOString();
-    const [vehicleRows, driverRows, activityRows, financialRows] = await Promise.all([
+    const [vehicleRows, driverRows, activityRows, assignmentRows, financialRows] = await Promise.all([
       listFleetVehicles(supabase, organizationId),
       listFleetDrivers(supabase, organizationId),
       listFleetActivities(supabase, organizationId),
+      listFleetAssignments(supabase, organizationId),
       listFleetFinancialAttributions(supabase, organizationId, { from, to }),
     ]);
     setVehicles(vehicleRows);
     setDrivers(driverRows);
     setActivities(activityRows);
+    setAssignments(assignmentRows);
     setFinancial(financialRows);
   }, [organizationId]);
 
@@ -154,9 +161,24 @@ export default function FleetScreen() {
       organizationId, vehicleId: selectedVehicleId,
       driverId: selectedDriverId || null,
       activityType, status: "in_progress", startedAt: new Date().toISOString(),
+      odometerStart: odometerStart.trim() ? Number(odometerStart) : null,
       createdBy: userId,
     });
   }, "Actividade iniciada com sucesso.");
+
+  const closeAssignment = (assignmentId: string) => runSave(async () => {
+    if (!supabase || !organizationId) throw new Error("A sessão ou organização não está disponível.");
+    await closeFleetAssignment(supabase, { organizationId, assignmentId });
+  }, "Afectação encerrada. Já pode atribuir outra viatura ou motorista.");
+
+  const finishActivity = (activityId: string) => runSave(async () => {
+    if (!supabase || !organizationId) throw new Error("A sessão ou organização não está disponível.");
+    const value = odometerEndByActivity[activityId]?.trim();
+    await completeFleetActivity(supabase, {
+      organizationId, activityId, odometerEnd: value ? Number(value) : null,
+    });
+    setOdometerEndByActivity((current) => ({ ...current, [activityId]: "" }));
+  }, "Actividade concluída.");
 
   const selectedVehicle = vehicles.find((item) => item.id === selectedVehicleId);
   const selectedDriver = drivers.find((item) => item.id === selectedDriverId);
@@ -241,6 +263,7 @@ export default function FleetScreen() {
           {vehicles.map((vehicle) => <Pressable key={vehicle.id} onPress={() => setSelectedVehicleId(vehicle.id)} style={[s.item, selectedVehicleId === vehicle.id && s.selectedItem]}><Text style={s.itemTitle}>{vehicle.registration_number}</Text></Pressable>)}
           <Text style={s.fieldLabel}>Motorista (opcional)</Text>
           {drivers.map((driver) => <Pressable key={driver.id} onPress={() => setSelectedDriverId(selectedDriverId === driver.id ? "" : driver.id)} style={[s.item, selectedDriverId === driver.id && s.selectedItem]}><Text style={s.itemTitle}>{driver.full_name}</Text></Pressable>)}
+          <TextInput accessibilityLabel="Odómetro inicial" placeholder="Odómetro inicial (opcional)" value={odometerStart} onChangeText={setOdometerStart} keyboardType="decimal-pad" style={s.input} />
           <Text style={s.fieldLabel}>Tipo de actividade</Text>
           <View style={s.chips}>{(Object.keys(activityLabels) as FleetActivityType[]).map((value) => (
             <Pressable key={value} onPress={() => setActivityType(value)} style={[s.chip, activityType === value && s.selectedChip]}>
@@ -259,6 +282,12 @@ export default function FleetScreen() {
             return <View key={activity.id} style={s.item}>
               <Text style={s.itemTitle}>{activityLabels[activity.activity_type]} · {vehicle?.registration_number || "Viatura"}</Text>
               <Text style={s.itemMeta}>{driver?.full_name || "Sem motorista"} · {activity.status === "completed" ? "Concluída" : activity.status === "in_progress" ? "Em curso" : activity.status === "cancelled" ? "Cancelada" : "Planeada"}</Text>
+              {activity.status === "in_progress" ? <>
+                <TextInput accessibilityLabel="Odómetro final" placeholder="Odómetro final (opcional)" value={odometerEndByActivity[activity.id] || ""} onChangeText={(value) => setOdometerEndByActivity((current) => ({ ...current, [activity.id]: value }))} keyboardType="decimal-pad" style={s.input} />
+                <Pressable onPress={() => finishActivity(activity.id)} disabled={saving} style={s.smallAction}>
+                  <Text style={s.smallActionText}>Concluir actividade</Text>
+                </Pressable>
+              </> : null}
             </View>;
           })}
           {activities.length === 0 ? <Text style={s.empty}>Ainda não existem actividades registadas.</Text> : null}
@@ -287,6 +316,18 @@ export default function FleetScreen() {
           <Pressable style={s.secondary} onPress={assignDriver} disabled={saving || !selectedVehicleId || !selectedDriverId}>
             <Text style={s.secondaryText}>Confirmar afectação</Text>
           </Pressable>
+          <Text style={s.sectionTitle}>Afectações activas ({assignments.length})</Text>
+          {assignments.map((assignment) => {
+            const vehicle = vehicles.find((item) => item.id === assignment.vehicle_id);
+            const driver = drivers.find((item) => item.id === assignment.driver_id);
+            return <View key={assignment.id} style={s.item}>
+              <Text style={s.itemTitle}>{vehicle?.registration_number || "Viatura"} · {driver?.full_name || "Motorista"}</Text>
+              <Text style={s.itemMeta}>Desde {new Date(assignment.started_at).toLocaleDateString("pt-MZ")}</Text>
+              <Pressable onPress={() => closeAssignment(assignment.id)} disabled={saving} style={s.smallAction}>
+                <Text style={s.smallActionText}>Encerrar afectação</Text>
+              </Pressable>
+            </View>;
+          })}
         </View> : null}
       </View>
       <Text style={s.footer}>Os registos financeiros ligados a pagamentos exigem confirmação e lançamento contabilístico no servidor.</Text>
@@ -330,6 +371,8 @@ const s = StyleSheet.create({
   selection: { color: "#35443D", fontSize: 14, marginVertical: 3 },
   net: { color: "#176B55", fontSize: 15, fontWeight: "800", marginTop: 5 },
   assignment: { borderTopWidth: 1, borderTopColor: "#E0E7E3", marginTop: 18, paddingTop: 8 },
+  smallAction: { alignSelf: "flex-start", paddingVertical: 9, paddingHorizontal: 12, borderRadius: 8, backgroundColor: "#E4F1EB", marginTop: 8 },
+  smallActionText: { color: "#176B55", fontSize: 13, fontWeight: "800" },
   empty: { color: "#718078", fontSize: 14, paddingVertical: 12 },
   message: { color: "#9A3B32", backgroundColor: "#FCEDEA", borderRadius: 10, padding: 12, marginVertical: 10, fontSize: 14 },
   footer: { color: "#78847D", fontSize: 12, lineHeight: 18, textAlign: "center", marginTop: 18 },
