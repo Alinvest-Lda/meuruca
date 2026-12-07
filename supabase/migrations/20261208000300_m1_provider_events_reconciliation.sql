@@ -199,7 +199,8 @@ begin
   if not private.is_trusted_payment_writer() then
     raise exception 'Only trusted backend operations may list reconciliation candidates';
   end if;
-  if p_min_age_seconds < 60 or p_min_age_seconds > 86400
+  if p_min_age_seconds is null or p_limit is null
+     or p_min_age_seconds < 60 or p_min_age_seconds > 86400
      or p_limit < 1 or p_limit > 500 then
     raise exception 'Reconciliation query bounds are invalid';
   end if;
