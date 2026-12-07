@@ -47,6 +47,9 @@ O subcritério de pagamentos evoluiu com a persistência remota idempotente, fin
 - M2 — `fleet_financial_attributions`: associação de receitas/despesas a viatura, motorista e actividade. Pagamentos electrónicos exigem estado `succeeded`, mesma organização, montante integral, direcção compatível e lançamento contabilístico com a mesma finalidade. Um pagamento só pode ser atribuído uma vez.
 - M2 — segurança e auditoria: RLS por organização; motorista ligado a utilizador só consulta a sua própria ficha, afectações e actividades atribuídas; dados financeiros não podem ser apagados nem alterados, apenas anulados com motivo e actor registados.
 - Teste SQL `supabase/tests/m2_fleet_operations.sql`: cenário de viagem C2B com lançamento no ledger e atribuição financeira à viatura/motorista/actividade, rejeição de referências entre organizações e de montantes divergentes, e anulação auditada. Preparado para base descartável; ainda não executado.
+- M2 — camada TypeScript `src/modules/fleet`: tipos de domínio, validação de matrícula/ano/telefone/odómetro/finalidade, agregação de receitas e despesas confirmadas por viatura e período, e repositório tenant-scoped para viaturas, motoristas, afectações, actividades e atribuições financeiras.
+- M2 — testes Jest `src/modules/fleet/domain.test.ts`: validação de viaturas e motoristas, cronologia/odómetro, origem e finalidade financeira, e cálculo do resultado por viatura excluindo registos anulados.
+- M2 — interface móvel `app/fleet.tsx`: consulta/registo de viaturas e motoristas, afectação de motorista, início de actividade e consulta do resultado mensal por viatura. A lista de organizações encaminha para a frota seleccionada. A interface depende da aplicação da migration M2 e ainda não foi validada em dispositivo.
 
 ## Estado confirmado no Supabase
 Project ref: `felyxaphbospeubunieb`.
@@ -58,8 +61,8 @@ Project ref: `felyxaphbospeubunieb`.
 
 ## CI e validação
 - O workflow `Meuruca CI` executa `npm install`, `npm run typecheck`, `npm test -- --runInBand` e `npm run build:web`.
-- Execução `47939072432`, commit `7d5ed011`: todas as etapas concluídas com sucesso, incluindo typecheck, Jest e build Web. Esta execução validou a correcção do limite de confiança service-role, mas antecede as alterações seguintes de subscrição e mapeamento contabilístico.
-- A execução CI do HEAD mais recente deve ser confirmada antes de declarar estas novas alterações aprovadas. Os testes SQL continuam fora do workflow Node e não foram executados.
+- Execução `47942264081`, commit `d9e5df45`: todas as etapas concluídas com sucesso — `npm install`, typecheck, Jest e build Web. Incluiu a primeira interface M2 e os serviços TypeScript.
+- O HEAD recebeu depois refinamentos SQL de segurança, consulta do período mensal e documentação; a execução CI específica do HEAD mais recente deve ser confirmada antes de declarar o bloco aprovado. Os testes SQL continuam fora do workflow Node e não foram executados.
 - O CI reportou 40 vulnerabilidades transitivas (34 moderate e 6 high) numa instalação anterior. Analisar a árvore de dependências antes de actualizar; não executar `npm audit fix --force` sem revisão de compatibilidade.
 - O preview Vercel READY conhecido é do commit `358b376`, não representa os commits mais recentes.
 - Auth/onboarding ainda precisam de validação end-to-end com variáveis configuradas e utilizador de teste.
