@@ -56,11 +56,14 @@ export default function FleetScreen() {
 
   const reload = useCallback(async () => {
     if (!supabase || !organizationId) return;
+    const now = new Date();
+    const from = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
+    const to = new Date(now.getFullYear(), now.getMonth() + 1, 1).toISOString();
     const [vehicleRows, driverRows, activityRows, financialRows] = await Promise.all([
       listFleetVehicles(supabase, organizationId),
       listFleetDrivers(supabase, organizationId),
       listFleetActivities(supabase, organizationId),
-      listFleetFinancialAttributions(supabase, organizationId),
+      listFleetFinancialAttributions(supabase, organizationId, { from, to }),
     ]);
     setVehicles(vehicleRows);
     setDrivers(driverRows);
@@ -115,20 +118,22 @@ export default function FleetScreen() {
 
   const saveVehicle = () => runSave(async () => {
     if (!supabase || !organizationId || !userId) throw new Error("A sessão ou organização não está disponível.");
-    await createFleetVehicle(supabase, {
+    const created = await createFleetVehicle(supabase, {
       organizationId, registrationNumber: registration, make, model,
       manufactureYear: year.trim() ? Number(year) : null,
       vehicleType, ownershipType: ownership, createdBy: userId,
     });
+    setSelectedVehicleId(created.id);
     setRegistration(""); setMake(""); setModel(""); setYear("");
   }, "Viatura registada com sucesso.");
 
   const saveDriver = () => runSave(async () => {
     if (!supabase || !organizationId || !userId) throw new Error("A sessão ou organização não está disponível.");
-    await createFleetDriver(supabase, {
+    const created = await createFleetDriver(supabase, {
       organizationId, fullName: driverName, phone: driverPhone,
       licenceNumber, createdBy: userId,
     });
+    setSelectedDriverId(created.id);
     setDriverName(""); setDriverPhone(""); setLicenceNumber("");
   }, "Motorista registado com sucesso.");
 
