@@ -1,0 +1,64 @@
+import {
+  assertOrganizationId,
+  summarizeVehicleFinancials,
+  validateDriverInput,
+  validateFinancialPurpose,
+  validateVehicleInput,
+} from "./domain";
+import type { FleetFinancialAttribution } from "./types";
+
+const base: FleetFinancialAttribution = {
+  id: "1", organization_id: "org", record_type: "income", purpose_code: "trip_income",
+  source_type: "cash", payment_transaction_id: null, vehicle_id: "vehicle-1",
+  driver_id: null, activity_id: null, amount: 500, currency: "MZN",
+  occurred_at: "2026-12-01T10:00:00.000Z", description: "Receita de viagem",
+  status: "confirmed", voided_at: null, voided_by: null, void_reason: null,
+};
+
+describe("fleet domain validation", () => {
+  it("accepts a valid vehicle registration and year", () => {
+    expect(() => validateVehicleInput({ registrationNumber: "AAA-123-MZ", manufactureYear: 2020 })).not.toThrow();
+  });
+
+  it("rejects invalid vehicle registration and year", () => {
+    expect(() => validateVehicleInput({ registrationNumber: "A", manufactureYear: 2200 })).toThrow();
+  });
+
+  it("validates Mozambican driver phone format", () => {
+    expect(() => validateDriverInput({ fullName: "Motorista", phone: "+258 84 123 4567" })).not.toThrow();
+    expect(() => validateDriverInput({ fullName: "M", phone: "841234567" })).toThrow();
+  });
+
+  it("requires a valid organization UUID", () => {
+    expect(() => assertOrganizationId("cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd")).not.toThrow();
+    expect(() => assertOrganizationId("not-an-id")).toThrow();
+  });
+
+  it("keeps income and expense purposes separate", () => {
+    expect(() => validateFinancialPurpose("income", "trip_income")).not.toThrow();
+    expect(() => validateFinancialPurpose("expense", "fuel_expense")).not.toThrow();
+    expect(() => validateFinancialPurpose("income", "fuel_expense")).toThrow();
+  });
+});
+
+describe("vehicle financial summary", () => {
+  it("totals confirmed records by vehicle and excludes voided/out-of-period records", () => {
+    const records = [
+      base,
+      { ...base, id: "2", record_type: "expense", purpose_code: "fuel_expense",
+        amount: 100, occurred_at: "2026-12-02T10:00:00.000Z" },
+      { ...base, id: "3", status: "voided", amount: 900 },
+      { ...base, id: "4", vehicle_id: "vehicle-2", occurred_at: "2027-01-01T00:00:00.000Z" },
+      { ...base, id: "5", vehicle_id: null, amount: 300 },
+    ] as FleetFinancialAttribution[];
+
+    expect(summarizeVehicleFinancials(records, "2026-12-01T00:00:00.000Z", "2027-01-01T00:00:00.000Z"))
+      .toEqual([{
+        vehicleId: "vehicle-1", incomeMzn: 500, expenseMzn: 100, netMzn: 400, records: 2,
+      }]);
+  });
+
+  it("rejects an invalid reporting period", () => {
+    expect(() => summarizeVehicleFinancials([], "2027-01-01", "2026-01-01")).toThrow();
+  });
+});
