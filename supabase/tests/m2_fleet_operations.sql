@@ -246,7 +246,7 @@ begin
       voided_by='77777777-7777-4777-8777-777777777777',
       void_reason='Correcção de registo manual no teste'
   where id=v_manual_id;
-end $;
+end $$;
 
 -- Active subscription grants the organization owner access to fleet rows.
 reset role;
