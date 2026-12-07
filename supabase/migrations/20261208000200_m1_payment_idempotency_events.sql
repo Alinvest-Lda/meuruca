@@ -189,7 +189,7 @@ begin
     where b.id = p_beneficiary_id
       and b.organization_id = p_organization_id
       and b.is_active
-      and (p_direction <> 'payout' or replace(b.phone_e164, '+', '') = p_msisdn
+      and (p_direction <> 'payout' or replace(b.phone_e164, '+', '') = p_msisdn)
   ) then
     raise exception 'Beneficiary is inactive, mismatched or belongs to another organization';
   end if;
