@@ -10,6 +10,12 @@ values
  'm2-fleet-test@meuruca.invalid','{"provider":"email","providers":["email"]}'::jsonb,
  '{"full_name":"M2 Fleet Test"}'::jsonb,now(),now());
 
+insert into auth.users (id,aud,role,email,raw_app_meta_data,raw_user_meta_data,created_at,updated_at)
+values ('88888888-8888-4888-8888-888888888888','authenticated','authenticated',
+        'm2-fleet-driver@meuruca.invalid',
+        '{"provider":"email","providers":["email"]}'::jsonb,
+        '{"full_name":"M2 Fleet Driver"}'::jsonb,now(),now());
+
 insert into public.organizations(id,name,owner_user_id)
 values
 ('cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd','M2 Fleet Test Org','77777777-7777-4777-8777-777777777777'),
@@ -51,7 +57,7 @@ begin
   exception when others then v_rejected := true;
   end;
   if not v_rejected then raise exception 'Unapproved driver account was linked'; end if;
-end $;
+end $m2$;
 
 insert into public.organization_memberships(organization_id,user_id,role,is_active)
 values ('cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd',
@@ -77,7 +83,7 @@ begin
   exception when others then v_rejected := true;
   end;
   if not v_rejected then raise exception 'Second active driver was assigned to the same vehicle'; end if;
-end $;
+end $m2$;
 
 insert into public.fleet_activities(
   id,organization_id,vehicle_id,driver_id,activity_type,status,
