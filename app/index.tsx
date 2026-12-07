@@ -1,18 +1,11 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import * as SecureStore from "expo-secure-store";
-import { createClient, Session } from "@supabase/supabase-js";
-
-const url = process.env.EXPO_PUBLIC_SUPABASE_URL ?? "";
-const key = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? "";
-const storage = {
-  getItem: (k: string) => Platform.OS === "web" ? Promise.resolve(globalThis.localStorage?.getItem(k) ?? null) : SecureStore.getItemAsync(k),
-  setItem: (k: string, v: string) => Platform.OS === "web" ? Promise.resolve(globalThis.localStorage?.setItem(k, v)) : SecureStore.setItemAsync(k, v),
-  removeItem: (k: string) => Platform.OS === "web" ? Promise.resolve(globalThis.localStorage?.removeItem(k)) : SecureStore.deleteItemAsync(k),
-};
-const supabase = url && key ? createClient(url, key, { auth: { storage, persistSession: true, autoRefreshToken: true, detectSessionInUrl: Platform.OS === "web" } }) : null;
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { useRouter } from "expo-router";
+import type { Session } from "@supabase/supabase-js";
+import { supabase } from "@/lib/supabase";
 
 export default function HomeScreen() {
+  const router = useRouter();
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -97,7 +90,7 @@ export default function HomeScreen() {
     <Text style={s.title}>Bem-vindo à sua gestão sobre rodas.</Text>
     <Text style={s.body}>Sessão iniciada: {session.user.email}</Text>
     <Text style={s.noticeTitle}>As suas organizações</Text>
-    {organizations.map((organization) => <View key={organization.id} style={s.organization}><Text style={s.organizationName}>{organization.name}</Text><Text style={s.body}>Perfil: proprietário ou membro autorizado</Text></View>)}
+    {organizations.map((organization) => <Pressable key={organization.id} style={s.organization} onPress={() => router.push({ pathname: "/fleet", params: { organizationId: organization.id } })} accessibilityRole="button" accessibilityLabel={`Abrir frota de ${organization.name}`}><Text style={s.organizationName}>{organization.name}</Text><Text style={s.body}>Abrir gestão da frota</Text></Pressable>)}
     {organizations.length === 0 ? <Text style={s.body}>Ainda não existe uma organização associada à sua conta. Crie a primeira para começar.</Text> : null}
     <TextInput accessibilityLabel="Nome da organização" placeholder="Nome da organização ou frota" value={organizationName} onChangeText={setOrganizationName} style={s.input} />
     <Pressable style={s.primary} onPress={createOrganization} disabled={organizationLoading}>
