@@ -70,6 +70,23 @@ alter table public.payment_ledger_reversals enable row level security;
 revoke all on public.payment_ledger_reversals from public, anon, authenticated;
 grant all on public.payment_ledger_reversals to service_role;
 
+create or replace function public.reject_payment_ledger_reversal_mutation()
+returns trigger
+language plpgsql
+set search_path = ''
+as $
+begin
+  raise exception 'Payment ledger reversal records are append-only';
+end;
+$;
+revoke all on function public.reject_payment_ledger_reversal_mutation()
+  from public, anon, authenticated, service_role;
+
+drop trigger if exists payment_ledger_reversal_no_mutation on public.payment_ledger_reversals;
+create trigger payment_ledger_reversal_no_mutation
+  before update or delete on public.payment_ledger_reversals
+  for each row execute function public.reject_payment_ledger_reversal_mutation();
+
 create or replace function public.reverse_payment_ledger_posting(
   p_payment_transaction_id uuid,
   p_description text default null
