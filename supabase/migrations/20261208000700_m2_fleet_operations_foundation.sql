@@ -427,12 +427,12 @@ returns boolean
 language sql
 stable
 set search_path = ''
-as $
+as $$
   select coalesce(
     (public.check_subscription_access(p_organization_id, 'app')->>'allowed')::boolean,
     false
   );
-$;
+$$;
 revoke all on function private.has_fleet_app_access(uuid) from public, anon;
 grant execute on function private.has_fleet_app_access(uuid) to authenticated;
 
@@ -511,6 +511,7 @@ create policy fleet_activities_read on public.fleet_activities
         and m.user_id = d.user_id and m.role = 'driver' and m.is_active
       where d.id = driver_id and d.organization_id = fleet_activities.organization_id
         and d.user_id = auth.uid() and d.status = 'active'
+      )
     )
   );
 create policy fleet_activities_manage on public.fleet_activities
