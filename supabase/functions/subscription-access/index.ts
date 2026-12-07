@@ -11,8 +11,7 @@ Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return Response.json({ error: "Method not allowed" }, { status: 405, headers: corsHeaders });
 
-  const authorization = req.headers.get("Authorization");
-  const token = authorization?.replace(/^Bearer\\s+/i, "");
+  const token = req.headers.get("Authorization")?.replace(/^Bearer\s+/i, "");
   if (!token) return Response.json({ error: "Authentication required" }, { status: 401, headers: corsHeaders });
 
   const url = Deno.env.get("SUPABASE_URL");
@@ -20,19 +19,19 @@ Deno.serve(async (req: Request) => {
   if (!url || !anonKey) return Response.json({ error: "Server configuration unavailable" }, { status: 500, headers: corsHeaders });
 
   try {
-    const supabase = createClient(url, anonKey, {
+    const client = createClient(url, anonKey, {
       global: { headers: { Authorization: `Bearer ${token}` } },
       auth: { persistSession: false, autoRefreshToken: false },
     });
-    const { data: userData, error: userError } = await supabase.auth.getUser(token);
-    if (userError || !userData.user) return Response.json({ error: "Invalid session" }, { status: 401, headers: corsHeaders });
+    const { data: authData, error: authError } = await client.auth.getUser(token);
+    if (authError || !authData.user) return Response.json({ error: "Invalid session" }, { status: 401, headers: corsHeaders });
 
     const body = await req.json().catch(() => ({}));
     const organizationId = typeof body.organization_id === "string" ? body.organization_id : "";
     const operation = typeof body.operation === "string" ? body.operation : "app";
     if (!organizationId) return Response.json({ error: "organization_id is required" }, { status: 400, headers: corsHeaders });
 
-    const { data, error } = await supabase.rpc("check_subscription_access", {
+    const { data, error } = await client.rpc("check_subscription_access", {
       p_organization_id: organizationId,
       p_operation: operation,
     });
