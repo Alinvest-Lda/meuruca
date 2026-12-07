@@ -14,7 +14,7 @@ values ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','M1 Payment Test Org','33333333-3
 insert into public.payment_beneficiaries(id,organization_id,display_name,phone_e164,provider,is_active)
 values ('cccccccc-0001-4000-8000-000000000001',
         'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
-        'Beneficiário de teste','258841234567','mpesa',true);
+        'Beneficiário de teste','+258841234567','mpesa',true);
 
 set local role service_role;
 select set_config('request.jwt.claim.role','service_role',true);
