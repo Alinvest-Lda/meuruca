@@ -46,7 +46,7 @@ insert into public.fleet_activities(
   'cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd',
   'cdcd0000-0001-4000-8000-000000000001',
   'cdcd0000-0002-4000-8000-000000000001',
-  'trip','completed',now(),'Baixa','Matola',12000
+  'trip','completed',now(),now(),'Baixa','Matola',12000
 );
 
 insert into public.ledger_accounts(id,scope,organization_id,code,name,account_type)
