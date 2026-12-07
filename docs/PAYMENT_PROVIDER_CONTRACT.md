@@ -75,3 +75,28 @@ A Edge Function \`payment-provider-event\` é um receptor de eventos de um gatew
 **Limite de integração:** este receptor ainda não representa um webhook directo validado da Vodacom. A autenticação nativa, assinatura/cabeçalhos, formato do payload, política de retries e endpoints de consulta da Vodacom têm de ser confirmados documentalmente e implementados no adaptador próprio antes de ligar o fornecedor. Não configurar a Vodacom para enviar eventos directamente para este endpoint sem essa validação.
 
 A reconciliação apenas lista operações antigas. Um worker backend deve consultar o estado no provedor, validar a resposta e só depois chamar a RPC de aplicação do evento. Não há reenvio automático de operações \`pending\` ou \`indeterminate\`.
+
+
+## Worker de reconciliação
+
+A Edge Function \`payment-reconciliation-worker\` executa consultas de estado, não inicia nem repete pagamentos. Exige:
+- \`MEURUCA_RECONCILIATION_WORKER_TOKEN\` para invocação controlada;
+- \`MEURUCA_MPESA_QUERY_ADAPTER_URL\` com HTTPS;
+- \`MEURUCA_MPESA_QUERY_ADAPTER_TOKEN\` para autenticar o adaptador interno;
+- \`SUPABASE_SERVICE_ROLE_KEY\`, exclusivamente no servidor.
+
+O adaptador interno recebe provedor, direcção, referência interna, identificador de transacção conhecido, valor e moeda. Deve devolver \`event_id\`, estado, valor e identificador da transacção do provedor. A função valida o valor e a referência já conhecida antes de aplicar qualquer mudança. Respostas sem alteração de estado não criam novos eventos. Falhas de consulta não mudam o estado da operação.
+
+O endpoint configurado é um contrato interno da ALINVEST, não um endpoint Vodacom presumido. A URL e a autenticação oficiais da consulta M-Pesa continuam por confirmar.
+
+## Contabilização de pagamentos confirmados
+
+A migration \`20261208000400_m1_payment_ledger_posting.sql\` cria:
+- \`payment_ledger_postings\`, relação única entre pagamento e lançamento;
+- RPC \`post_confirmed_payment_to_ledger\`, exclusiva do backend confiável;
+- validação de pagamento \`succeeded\`, contas activas da mesma organização e lançamento de dupla entrada;
+- idempotência: a repetição devolve o lançamento já criado.
+
+A RPC recebe explicitamente as contas de débito e crédito. Não presume que uma cobrança é receita nem que um desembolso é despesa. A selecção das contas deve resultar da classificação da operação e de um mapeamento contabilístico aprovado para o respectivo fim. Pagamentos de plataforma exigem fluxo contabilístico separado. Reversões contabilísticas serão tratadas por lançamento compensatório, não por alteração de um lançamento publicado.
+
+O teste \`supabase/tests/m1_payment_ledger_posting.sql\` cobre confirmação prévia, lançamento equilibrado, repetição idempotente e rejeição de uma segunda contabilização. Ainda não foi executado.
