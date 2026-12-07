@@ -1,6 +1,6 @@
 # Registo de implementação M1 — 08 Dezembro 2026
 
-<small>Fecho estimado M1: **40%** — cálculo ponderado por critérios de aceitação, actualizado em 08-12-2026. Não representa percentagem de ficheiros escritos.</small>
+<small>Fecho estimado M1: **40%** — cálculo ponderado por critérios de aceitação. Mantido até validação dos últimos blocos.</small>
 
 ## Painel de fecho M1
 
@@ -17,41 +17,40 @@
 | Testes, documentação e evidência integrada | 10% | 25% | 2,5% |
 | **Total** | **100%** |  | **39,6% ≈ 40%** |
 
-A percentagem permanece inalterada porque as últimas melhorias de código ainda não foram validadas por execução automatizada. Só aumenta quando existe evidência técnica e funcional.
-
-## Implementado
+## Trabalho registado
 - Expo Router + React Native + TypeScript, Android-first, com exportação Web.
-- Autenticação Supabase no ecrã inicial: login, registo, recuperação de palavra-passe, sessão persistente e logout.
-- Onboarding inicial pós-login: listagem das organizações do utilizador e criação da primeira organização; o trigger da base de dados associa automaticamente o criador como proprietário.
+- Autenticação Supabase: login, registo, recuperação de palavra-passe, sessão persistente e logout.
+- Onboarding pós-login: listagem e criação de organizações; trigger de membership do proprietário.
 - Modelo de identidade, organizações, memberships, RLS, ledger de dupla entrada, pagamentos e subscrições.
 - Hardening de memberships, identidade do proprietário, integridade tenant de beneficiários e privilégios SQL.
-- RPC `check_subscription_access` e Edge Function `subscription-access` (JWT obrigatório), com regras server-side para período activo, tolerância de cinco dias e acesso restrito a pagamentos/subscrição/suporte/essenciais.
-- Verificação de privilégios SQL: anon não pode executar o gate; authenticated e service_role podem. 11/11 tabelas centrais com RLS activo.
-- Contrato TypeScript de pagamentos, máquina de estados e adaptador M-Pesa simulado para C2B collection e B2C payout.
-- Testes unitários para transições e simulador.
-- Fila SQLite local com estados pending/processing/synced/failed, tentativas, erros e recuperação de operações abandonadas.
-- Reforço da fila: colisão/reutilização da chave idempotente com outra organização, tipo ou payload é rejeitada; aquisição de operação usa UPDATE condicional e confirma se uma única linha foi reclamada.
-- Documentação dos contratos e limites offline em `docs/OFFLINE_SYNC.md`.
+- RPC `check_subscription_access` e Edge Function `subscription-access` com JWT obrigatório, período activo, tolerância de cinco dias e modo restrito.
+- Verificação de privilégios: anon não executa o gate; authenticated e service_role podem. 11/11 tabelas centrais com RLS activo.
+- Máquina de estados e simulador M-Pesa para C2B collection e B2C payout; sem chamadas reais à Vodacom.
+- Testes unitários de transições e simulador.
+- Fila SQLite local com idempotência, isolamento por organização nas consultas, estados, tentativas e recuperação de operações abandonadas.
+- Reforço da fila: reutilização de chave idempotente com organização/tipo/payload diferente é rejeitada; claim e transições condicionais.
+- Smoke SQL multi-tenant/ledger expandido para testar leitura entre duas organizações, referência cruzada de conta, bloqueio de posting pelo cliente, rejeição de lançamento desequilibrado e imutabilidade após posting. O teste é transaccional e termina em rollback.
 
 ## Estado confirmado no Supabase
 Project ref: `felyxaphbospeubunieb`.
 - 7 migrations registadas, incluindo `m1_subscription_access_gate`.
-- Edge Function `subscription-access` activa, versão 2, com verificação JWT activada.
+- Edge Function `subscription-access` activa, versão 2, com verificação JWT.
 - 11 tabelas centrais com RLS activo.
-- O gate foi aplicado e os privilégios foram verificados por catálogo SQL. A função ainda não foi exercitada com utilizadores reais e organizações de teste.
+- Gate aplicado e privilégios verificados por catálogo SQL; falta exercício end-to-end com utilizadores reais e organizações de teste.
 
-## Validação e limitações
-- CI do commit `358b376` concluiu com sucesso: `npm install`, `npm run typecheck` e `npm run build:web`.
-- O workflow foi actualizado para executar também `npm test -- --runInBand`. Ainda não há execução concluída desse workflow sobre os commits mais recentes; portanto, os novos testes e o reforço offline permanecem por validar.
-- O `npm install` do CI reportou 40 vulnerabilidades transitivas (34 moderate e 6 high). É necessário analisar o relatório antes de decidir actualizações; não executar `npm audit fix --force` sem revisão de compatibilidade.
-- O preview Vercel READY conhecido é do commit `358b376`; não representa os commits posteriores.
-- Auth e onboarding de organização ainda precisam de validação end-to-end com variáveis Expo/Supabase configuradas e teste de criação com utilizador real.
-- O gate de subscrição é um endpoint de avaliação. Cada operação backend protegida tem de o invocar ou aplicar a mesma regra; a UI isoladamente não constitui controlo de acesso.
-- O adaptador M-Pesa é exclusivamente simulado: não chama a Vodacom e não movimenta dinheiro. Ainda não há callbacks reais, reconciliação, nem adaptador real C2B/B2C.
-- A máquina de estados está no código, mas a persistência transaccional/idempotente remota e testes automatizados de integração ainda aguardam implementação.
-- A fila SQLite está implementada como camada local, mas não existe ainda sincronizador de rede, integração com formulários operacionais ou resolução de conflitos. Não há backoff nem limite máximo de tentativas.
-- O teste SQL smoke multi-tenant foi executado anteriormente com rollback; a repetição com duas organizações de teste não foi concluída.
-- Build Android, instalação em dispositivo e testes em dispositivo continuam pendentes.
+## CI e validação
+- Commit `358b376`: `npm install`, `npm run typecheck` e `npm run build:web` aprovados.
+- Execução posterior `47930959317` falhou no typecheck: os tipos globais de Jest estavam ausentes e os ficheiros Deno de Supabase Edge Functions estavam a ser incluídos no TypeScript Expo.
+- Correcção aplicada: adicionado `@types/jest`; tsconfig limitado a `app/` e `src/`, excluindo funções Deno e testes SQL. O workflow mantém a sequência typecheck → testes unitários → build Web.
+- A execução que continha a correcção foi cancelada por novo push antes de completar `npm install`; não existe ainda CI verde no código mais recente. Não considerar os testes aprovados até execução concluída.
+- O CI reportou 40 vulnerabilidades transitivas (34 moderate e 6 high). Analisar antes de actualizar dependências; não executar `npm audit fix --force` sem revisão de compatibilidade.
+- O preview Vercel READY conhecido é do commit `358b376`, não representa os commits mais recentes.
+- Auth/onboarding ainda precisam de validação end-to-end com variáveis configuradas e utilizador de teste.
+- O gate tem de ser aplicado em cada operação backend protegida; a UI não é controlo de acesso.
+- Pagamentos continuam simulados; faltam persistência remota idempotente, callbacks, reconciliação e adaptador C2B/B2C real.
+- A fila SQLite ainda não tem sincronizador de rede, integração com formulários, backoff nem resolução de conflitos.
+- O smoke SQL ampliado ainda não foi executado após as últimas alterações de teste.
+- Build Android, instalação e testes em dispositivo continuam pendentes.
 
 ## Segurança e operação
 - Nunca colocar service-role, tokens ou credenciais M-Pesa no cliente.
@@ -59,10 +58,10 @@ Project ref: `felyxaphbospeubunieb`.
 - Não integrar na `main` nem publicar em produção sem validação e aprovação explícita do M1.
 
 ## Próximos blocos de fecho
-1. Obter CI verde incluindo testes unitários no código mais recente.
-2. Executar testes reais de isolamento com duas organizações e rever invariantes do ledger.
-3. Completar o fluxo Auth → criação/listagem de organização → membership de proprietário.
-4. Integrar o gate de subscrição em cada endpoint/RPC protegido.
-5. Implementar persistência remota idempotente, callbacks e reconciliação em ambiente simulado.
-6. Integrar a fila SQLite com comandos operacionais e construir sincronizador seguro.
+1. Obter CI verde no código mais recente, incluindo os testes.
+2. Executar o smoke SQL numa base de desenvolvimento descartável e corrigir eventuais falhas.
+3. Completar Auth → organização → membership com teste integrado.
+4. Aplicar o gate de subscrição em cada endpoint/RPC protegido.
+5. Implementar persistência remota idempotente e ciclo de vida de pagamentos simulado.
+6. Integrar a fila SQLite com comandos operacionais e sincronizador seguro.
 7. Executar build Android e testes em dispositivo.
