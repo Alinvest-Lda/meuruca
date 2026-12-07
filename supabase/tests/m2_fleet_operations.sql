@@ -118,6 +118,7 @@ declare
   v_event record;
   v_posting record;
   v_attribution_id uuid;
+  v_manual_id uuid;
   v_rejected boolean := false;
 begin
   -- C2B collection becomes a confirmed ledger posting, then a fleet income.
@@ -186,10 +187,33 @@ begin
     raise exception 'Mismatched payment amount was accepted';
   end if;
 
-  -- Financial attribution cannot be deleted; it must be voided with a reason.
+  -- A payment-linked attribution cannot be manually voided; it requires a
+  -- compensating payment reversal workflow, which is deliberately separate.
   v_rejected := false;
   begin
-    delete from public.fleet_financial_attributions where id = v_attribution_id;
+    update public.fleet_financial_attributions
+    set status='voided',voided_at=now(),
+        voided_by='77777777-7777-4777-8777-777777777777',
+        void_reason='Tentativa de anulação sem estorno'
+    where id=v_attribution_id;
+  exception when others then v_rejected := true;
+  end;
+  if not v_rejected then
+    raise exception 'Payment-linked attribution was manually voided without a reversal';
+  end if;
+
+  insert into public.fleet_financial_attributions(
+    organization_id,record_type,purpose_code,source_type,vehicle_id,amount,description,created_by
+  ) values (
+    'cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd','expense','fuel_expense','cash',
+    'cdcd0000-0001-4000-8000-000000000001',100,'Combustível pago em dinheiro',
+    '77777777-7777-4777-8777-777777777777'
+  ) returning id into v_manual_id;
+
+  -- Manual financial attribution cannot be deleted; it must be voided with a reason.
+  v_rejected := false;
+  begin
+    delete from public.fleet_financial_attributions where id = v_manual_id;
   exception when others then v_rejected := true;
   end;
   if not v_rejected then
@@ -199,8 +223,8 @@ begin
   update public.fleet_financial_attributions
   set status='voided',voided_at=now(),
       voided_by='77777777-7777-4777-8777-777777777777',
-      void_reason='Correcção de registo no teste'
-  where id=v_attribution_id;
+      void_reason='Correcção de registo manual no teste'
+  where id=v_manual_id;
 end $$;
 
 rollback;
