@@ -28,7 +28,9 @@ O subcritério de pagamentos evoluiu com a persistência remota idempotente, fin
 - RPC `check_subscription_access` e Edge Function `subscription-access` com JWT obrigatório, período activo, tolerância de cinco dias e modo restrito.
 - Verificação de privilégios: anon não executa o gate; authenticated e service_role podem. 11/11 tabelas centrais com RLS activo.
 - Máquina de estados e simulador M-Pesa para C2B collection e B2C payout; sem chamadas reais à Vodacom.
-- Migration de ciclo de vida dos pagamentos preparada em `20261208000100_m1_payment_lifecycle.sql`: resultados do provedor escritos apenas pelo backend confiável, campos de pedido imutáveis, transições de estado validadas, referências de provedor únicas e registos não elimináveis.\n- Migration `20261208000200_m1_payment_idempotency_events.sql`: RPC `create_payment_request` exclusiva de `service_role`, fingerprint SHA-256 dos campos imutáveis, incluindo MSISDN no formato `258XXXXXXXXX`; repetição da mesma chave/conteúdo devolve a transacção existente e reutilização da chave com conteúdo diferente é rejeitada. Em B2C, o beneficiário tem de estar activo, pertencer à organização e ter o mesmo número de destino.\n- Histórico append-only de criação, mudanças de estado e actualizações do resultado do provedor em `payment_transaction_events`; a função de criação apenas persiste o pedido em `created`, sem iniciar operação na Vodacom.
+- Migration de ciclo de vida dos pagamentos preparada em `20261208000100_m1_payment_lifecycle.sql`: resultados do provedor escritos apenas pelo backend confiável, campos de pedido imutáveis, transições de estado validadas, referências de provedor únicas e registos não elimináveis.
+- Migration `20261208000200_m1_payment_idempotency_events.sql`: RPC `create_payment_request` exclusiva de `service_role`, fingerprint SHA-256 dos campos imutáveis, incluindo MSISDN no formato `258XXXXXXXXX`; repetição da mesma chave/conteúdo devolve a transacção existente e reutilização da chave com conteúdo diferente é rejeitada. Em B2C, o beneficiário tem de estar activo, pertencer à organização e ter o mesmo número de destino.
+- Histórico append-only de criação, mudanças de estado e actualizações do resultado do provedor em `payment_transaction_events`; a função de criação apenas persiste o pedido em `created`, sem iniciar operação na Vodacom.
 - Máquina de estados TypeScript alinhada com o caso de resposta ambígua no início do pedido: `indeterminate` é preservado para reconciliação e nunca deve originar repetição cega.
 - Testes unitários para transições, estados terminais, MSISDN, montante e idempotência de entrada do simulador.
 - Fila SQLite local com idempotência, consultas por organização, estados, tentativas e recuperação de operações abandonadas. Reutilização de chave com organização/tipo/payload diferente é rejeitada; claim e transições condicionais.
@@ -46,14 +48,14 @@ Project ref: `felyxaphbospeubunieb`.
 - Commit `358b376`: `npm install`, `npm run typecheck` e `npm run build:web` aprovados.
 - Execução `47930959317` falhou no typecheck porque faltavam tipos globais Jest e ficheiros Deno de Edge Functions estavam incluídos no TypeScript Expo.
 - Correcção aplicada: adicionado `@types/jest`; tsconfig limitado a `app/` e `src/`, excluindo funções Deno e testes SQL.
-- A execução `47931560052` foi cancelada durante `npm install` por novo push. A execução `47933049794` (commit `b855511`) terminou cancelada durante `npm install`; typecheck, testes e build foram ignorados. Não existe ainda CI verde no código mais recente. O workflow executa typecheck → testes unitários → build Web. Não considerar os testes aprovados até execução concluída.
+- A execução `47935604343` foi iniciada para o commit `9dfdd69`, mas ainda não disponibilizou jobs concluídos no momento desta actualização. As execuções anteriores foram canceladas durante `npm install`; typecheck, testes e build continuam sem evidência verde no HEAD actual. O workflow executa typecheck → testes unitários → build Web. Não considerar os testes aprovados até execução concluída.
 - O CI reportou 40 vulnerabilidades transitivas (34 moderate e 6 high). Analisar antes de actualizar dependências; não executar `npm audit fix --force` sem revisão de compatibilidade.
 - O preview Vercel READY conhecido é do commit `358b376`, não representa os commits mais recentes.
 - Auth/onboarding ainda precisam de validação end-to-end com variáveis configuradas e utilizador de teste.
 - O gate tem de ser aplicado em cada operação backend protegida; a UI não é controlo de acesso.
 - Pagamentos continuam simulados; faltam persistência remota operacional, callbacks, reconciliação e adaptador C2B/B2C real. A migration preparada ainda precisa de aplicação e teste em ambiente de desenvolvimento.
 - A fila SQLite ainda não tem sincronizador de rede, integração com formulários, backoff nem resolução de conflitos.
-- O smoke SQL ampliado ainda não foi executado após as últimas alterações.
+- Os smoke SQL multi-tenant e de pagamentos estão preparados, mas ainda não foram executados após as últimas alterações. A migration de pagamentos não foi aplicada ao projecto Supabase.
 - Build Android, instalação e testes em dispositivo continuam pendentes.
 
 ## Segurança e operação
