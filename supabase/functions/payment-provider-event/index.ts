@@ -34,9 +34,18 @@ Deno.serve(async (req: Request) => {
     return respond(503, { error: "Payment event receiver is not configured" });
   }
 
+  const declaredLength = Number(req.headers.get("content-length") ?? "0");
+  if (declaredLength > 16384) return respond(413, { error: "Event payload too large" });
+
   let body: Record<string, unknown>;
   try {
-    body = await req.json();
+    const rawBody = await req.text();
+    if (rawBody.length > 16384) return respond(413, { error: "Event payload too large" });
+    const parsed: unknown = JSON.parse(rawBody);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return respond(400, { error: "Invalid event object" });
+    }
+    body = parsed as Record<string, unknown>;
   } catch {
     return respond(400, { error: "Invalid JSON body" });
   }
