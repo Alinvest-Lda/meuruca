@@ -31,6 +31,9 @@ O subcritério de pagamentos evoluiu com a persistência remota idempotente, fin
 - Migration de ciclo de vida dos pagamentos preparada em `20261208000100_m1_payment_lifecycle.sql`: resultados do provedor escritos apenas pelo backend confiável, campos de pedido imutáveis, transições de estado validadas, referências de provedor únicas e registos não elimináveis.
 - Migration `20261208000200_m1_payment_idempotency_events.sql`: RPC `create_payment_request` exclusiva de `service_role`, fingerprint SHA-256 dos campos imutáveis, incluindo MSISDN no formato `258XXXXXXXXX`; repetição da mesma chave/conteúdo devolve a transacção existente e reutilização da chave com conteúdo diferente é rejeitada. Em B2C, o beneficiário tem de estar activo, pertencer à organização e ter o mesmo número de destino.
 - Histórico append-only de criação, mudanças de estado e actualizações do resultado do provedor em `payment_transaction_events`; a função de criação apenas persiste o pedido em `created`, sem iniciar operação na Vodacom.
+- Migration `20261208000300_m1_provider_events_reconciliation.sql`: RPC idempotente `apply_payment_provider_event`, deduplicação por identificador do evento, fingerprint do payload, validação de referência/valor/transacção e fila SQL de pagamentos pendentes/indeterminados para reconciliação backend.
+- Edge Function `payment-provider-event`: receptor protegido por segredo próprio de gateway, sem expor a service role. É um endpoint de integração interna e ainda não um webhook directo da Vodacom; a autenticação e formato oficiais do provedor continuam por confirmar.
+- Teste SQL `supabase/tests/m1_provider_events_reconciliation.sql`: replay, payload divergente, montante/referência incompatíveis, confirmação e histórico. Preparado para base descartável, ainda não executado.
 - Máquina de estados TypeScript alinhada com o caso de resposta ambígua no início do pedido: `indeterminate` é preservado para reconciliação e nunca deve originar repetição cega.
 - Testes unitários para transições, estados terminais, MSISDN, montante e idempotência de entrada do simulador.
 - Fila SQLite local com idempotência, consultas por organização, estados, tentativas e recuperação de operações abandonadas. Reutilização de chave com organização/tipo/payload diferente é rejeitada; claim e transições condicionais.
@@ -53,9 +56,9 @@ Project ref: `felyxaphbospeubunieb`.
 - O preview Vercel READY conhecido é do commit `358b376`, não representa os commits mais recentes.
 - Auth/onboarding ainda precisam de validação end-to-end com variáveis configuradas e utilizador de teste.
 - O gate tem de ser aplicado em cada operação backend protegida; a UI não é controlo de acesso.
-- Pagamentos continuam simulados; faltam persistência remota operacional, callbacks, reconciliação e adaptador C2B/B2C real. A migration preparada ainda precisa de aplicação e teste em ambiente de desenvolvimento.
+- Pagamentos continuam simulados; a persistência remota, aplicação idempotente de eventos e selecção de candidatos de reconciliação estão preparadas no repositório, mas aguardam migrations/testes num ambiente de desenvolvimento. Não existe ainda consulta automática ao provedor nem adaptador C2B/B2C real.
 - A fila SQLite ainda não tem sincronizador de rede, integração com formulários, backoff nem resolução de conflitos.
-- Os smoke SQL multi-tenant e de pagamentos estão preparados, mas ainda não foram executados após as últimas alterações. A migration de pagamentos não foi aplicada ao projecto Supabase.
+- Os smoke SQL multi-tenant, idempotência e eventos/reconciliação estão preparados, mas ainda não foram executados. Nenhuma das migrations de pagamentos foi aplicada ao projecto Supabase.
 - Build Android, instalação e testes em dispositivo continuam pendentes.
 
 ## Segurança e operação
@@ -69,5 +72,6 @@ Project ref: `felyxaphbospeubunieb`.
 3. Executar o smoke SQL numa base descartável e corrigir eventuais falhas.
 4. Completar Auth → organização → membership com teste integrado.
 5. Aplicar o gate de subscrição em cada endpoint/RPC protegido.
-6. Validar as migrations de ciclo de vida/idempotência e testar repetição de chave, conflito de payload, histórico e transições.\n7. Implementar callbacks autenticados e reconciliação em ambiente simulado.
+6. Aplicar as migrations de pagamentos numa base descartável e executar os três smoke SQL, corrigindo falhas.
+7. Validar o receptor de gateway e só depois implementar worker de consulta de estado com adaptador simulado.
 8. Integrar a fila SQLite com comandos operacionais e sincronizador seguro; executar build Android e testes em dispositivo.
