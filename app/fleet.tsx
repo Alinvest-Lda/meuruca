@@ -1,0 +1,331 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+} from "react-native";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { supabase } from "@/lib/supabase";
+import {
+  createFleetActivity, createFleetAssignment, createFleetDriver, createFleetVehicle,
+  listFleetActivities, listFleetDrivers, listFleetFinancialAttributions, listFleetVehicles,
+} from "@/modules/fleet/repository";
+import { summarizeVehicleFinancials } from "@/modules/fleet/domain";
+import type {
+  FleetActivity, FleetActivityType, FleetDriver, FleetVehicle, FleetVehicleType,
+} from "@/modules/fleet/types";
+
+type Tab = "vehicles" | "drivers" | "activities" | "finance";
+
+const activityLabels: Record<FleetActivityType, string> = {
+  trip: "Viagem", delivery: "Entrega", rental: "Aluguer",
+  private_hire: "Transporte privado", other: "Outra",
+};
+const vehicleTypeLabels: Record<FleetVehicleType, string> = {
+  car: "Carro", motorcycle: "Motorizada", van: "Carrinha", truck: "Camião", other: "Outro",
+};
+const money = new Intl.NumberFormat("pt-MZ", {
+  style: "currency", currency: "MZN", maximumFractionDigits: 2,
+});
+
+export default function FleetScreen() {
+  const params = useLocalSearchParams<{ organizationId?: string | string[] }>();
+  const organizationId = Array.isArray(params.organizationId) ? params.organizationId[0] : params.organizationId;
+  const router = useRouter();
+
+  const [tab, setTab] = useState<Tab>("vehicles");
+  const [vehicles, setVehicles] = useState<FleetVehicle[]>([]);
+  const [drivers, setDrivers] = useState<FleetDriver[]>([]);
+  const [activities, setActivities] = useState<FleetActivity[]>([]);
+  const [financial, setFinancial] = useState<Awaited<ReturnType<typeof listFleetFinancialAttributions>>>([]);
+  const [userId, setUserId] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState("");
+
+  const [registration, setRegistration] = useState("");
+  const [make, setMake] = useState("");
+  const [model, setModel] = useState("");
+  const [year, setYear] = useState("");
+  const [vehicleType, setVehicleType] = useState<FleetVehicleType>("car");
+  const [ownership, setOwnership] = useState<"owned" | "rented" | "leased">("owned");
+  const [driverName, setDriverName] = useState("");
+  const [driverPhone, setDriverPhone] = useState("");
+  const [licenceNumber, setLicenceNumber] = useState("");
+  const [selectedVehicleId, setSelectedVehicleId] = useState("");
+  const [selectedDriverId, setSelectedDriverId] = useState("");
+  const [activityType, setActivityType] = useState<FleetActivityType>("trip");
+
+  const reload = useCallback(async () => {
+    if (!supabase || !organizationId) return;
+    const [vehicleRows, driverRows, activityRows, financialRows] = await Promise.all([
+      listFleetVehicles(supabase, organizationId),
+      listFleetDrivers(supabase, organizationId),
+      listFleetActivities(supabase, organizationId),
+      listFleetFinancialAttributions(supabase, organizationId),
+    ]);
+    setVehicles(vehicleRows);
+    setDrivers(driverRows);
+    setActivities(activityRows);
+    setFinancial(financialRows);
+  }, [organizationId]);
+
+  useEffect(() => {
+    let active = true;
+    const start = async () => {
+      if (!supabase || !organizationId) {
+        setMessage("Não foi possível identificar a organização. Volte e seleccione uma organização.");
+        setLoading(false);
+        return;
+      }
+      try {
+        const { data, error } = await supabase.auth.getUser();
+        if (error) throw error;
+        if (!data.user) throw new Error("A sessão expirou. Inicie sessão novamente.");
+        if (active) setUserId(data.user.id);
+        await reload();
+      } catch (error) {
+        if (active) setMessage(error instanceof Error ? error.message : "Não foi possível carregar a frota.");
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    void start();
+    return () => { active = false; };
+  }, [organizationId, reload]);
+
+  const summaries = useMemo(() => {
+    const now = new Date();
+    const from = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
+    const to = new Date(now.getFullYear(), now.getMonth() + 1, 1).toISOString();
+    return summarizeVehicleFinancials(financial, from, to);
+  }, [financial]);
+
+  const runSave = async (action: () => Promise<void>, successMessage: string) => {
+    setSaving(true);
+    setMessage("");
+    try {
+      await action();
+      await reload();
+      setMessage(successMessage);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Não foi possível guardar os dados.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const saveVehicle = () => runSave(async () => {
+    if (!supabase || !organizationId || !userId) throw new Error("A sessão ou organização não está disponível.");
+    await createFleetVehicle(supabase, {
+      organizationId, registrationNumber: registration, make, model,
+      manufactureYear: year.trim() ? Number(year) : null,
+      vehicleType, ownershipType: ownership, createdBy: userId,
+    });
+    setRegistration(""); setMake(""); setModel(""); setYear("");
+  }, "Viatura registada com sucesso.");
+
+  const saveDriver = () => runSave(async () => {
+    if (!supabase || !organizationId || !userId) throw new Error("A sessão ou organização não está disponível.");
+    await createFleetDriver(supabase, {
+      organizationId, fullName: driverName, phone: driverPhone,
+      licenceNumber, createdBy: userId,
+    });
+    setDriverName(""); setDriverPhone(""); setLicenceNumber("");
+  }, "Motorista registado com sucesso.");
+
+  const assignDriver = () => runSave(async () => {
+    if (!supabase || !organizationId || !userId || !selectedVehicleId || !selectedDriverId) {
+      throw new Error("Seleccione uma viatura e um motorista.");
+    }
+    await createFleetAssignment(supabase, {
+      organizationId, vehicleId: selectedVehicleId, driverId: selectedDriverId, createdBy: userId,
+    });
+  }, "Afectação registada. A viatura e o motorista ficam associados.");
+
+  const startActivity = () => runSave(async () => {
+    if (!supabase || !organizationId || !userId || !selectedVehicleId) {
+      throw new Error("Seleccione a viatura da actividade.");
+    }
+    await createFleetActivity(supabase, {
+      organizationId, vehicleId: selectedVehicleId,
+      driverId: selectedDriverId || null,
+      activityType, status: "in_progress", startedAt: new Date().toISOString(),
+      createdBy: userId,
+    });
+  }, "Actividade iniciada com sucesso.");
+
+  const selectedVehicle = vehicles.find((item) => item.id === selectedVehicleId);
+  const selectedDriver = drivers.find((item) => item.id === selectedDriverId);
+
+  if (loading) return <View style={s.center}><ActivityIndicator size="large" color="#176B55" /><Text style={s.body}>A carregar a frota...</Text></View>;
+
+  return (
+    <ScrollView style={s.page} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+      <Pressable onPress={() => router.back()} style={s.back}><Text style={s.link}>← Voltar às organizações</Text></Pressable>
+      <Text style={s.brand}>MEURUCA · FROTA</Text>
+      <Text style={s.title}>Gestão da operação</Text>
+      <Text style={s.body}>Registe viaturas, motoristas e actividades. Os dados ficam associados à organização seleccionada.</Text>
+
+      <View style={s.tabs}>
+        {([
+          ["vehicles", "Viaturas"], ["drivers", "Motoristas"],
+          ["activities", "Actividades"], ["finance", "Resultados"],
+        ] as [Tab, string][]).map(([value, label]) => (
+          <Pressable key={value} onPress={() => setTab(value)} style={[s.tab, tab === value && s.activeTab]}>
+            <Text style={[s.tabText, tab === value && s.activeTabText]}>{label}</Text>
+          </Pressable>
+        ))}
+      </View>
+
+      {message ? <Text accessibilityRole="alert" style={s.message}>{message}</Text> : null}
+
+      <View style={s.panel}>
+        {tab === "vehicles" ? <>
+          <Text style={s.sectionTitle}>Registar viatura</Text>
+          <TextInput accessibilityLabel="Matrícula" placeholder="Matrícula (ex.: AAA-123-MZ)" value={registration} onChangeText={setRegistration} style={s.input} autoCapitalize="characters" />
+          <View style={s.row}>
+            <TextInput accessibilityLabel="Marca" placeholder="Marca" value={make} onChangeText={setMake} style={[s.input, s.half]} />
+            <TextInput accessibilityLabel="Modelo" placeholder="Modelo" value={model} onChangeText={setModel} style={[s.input, s.half]} />
+          </View>
+          <TextInput accessibilityLabel="Ano de fabrico" placeholder="Ano de fabrico (opcional)" value={year} onChangeText={setYear} keyboardType="number-pad" style={s.input} />
+          <Text style={s.fieldLabel}>Tipo de viatura</Text>
+          <View style={s.chips}>{(Object.keys(vehicleTypeLabels) as FleetVehicleType[]).map((value) => (
+            <Pressable key={value} onPress={() => setVehicleType(value)} style={[s.chip, vehicleType === value && s.selectedChip]}>
+              <Text style={[s.chipText, vehicleType === value && s.selectedChipText]}>{vehicleTypeLabels[value]}</Text>
+            </Pressable>
+          ))}</View>
+          <Text style={s.fieldLabel}>Titularidade</Text>
+          <View style={s.chips}>{(["owned", "rented", "leased"] as const).map((value) => (
+            <Pressable key={value} onPress={() => setOwnership(value)} style={[s.chip, ownership === value && s.selectedChip]}>
+              <Text style={[s.chipText, ownership === value && s.selectedChipText]}>{value === "owned" ? "Própria" : value === "rented" ? "Alugada" : "Leasing"}</Text>
+            </Pressable>
+          ))}</View>
+          <Pressable style={s.primary} onPress={saveVehicle} disabled={saving || !registration.trim()}>
+            {saving ? <ActivityIndicator color="#FFF" /> : <Text style={s.primaryText}>Guardar viatura</Text>}
+          </Pressable>
+          <Text style={s.sectionTitle}>Viaturas registadas ({vehicles.length})</Text>
+          {vehicles.map((vehicle) => (
+            <Pressable key={vehicle.id} onPress={() => setSelectedVehicleId(vehicle.id)} style={[s.item, selectedVehicleId === vehicle.id && s.selectedItem]}>
+              <Text style={s.itemTitle}>{vehicle.registration_number} · {vehicle.make || "Marca não indicada"} {vehicle.model || ""}</Text>
+              <Text style={s.itemMeta}>{vehicleTypeLabels[vehicle.vehicle_type]} · {vehicle.status === "active" ? "Activa" : vehicle.status === "maintenance" ? "Em manutenção" : "Inactiva"}</Text>
+            </Pressable>
+          ))}
+          {vehicles.length === 0 ? <Text style={s.empty}>Ainda não existem viaturas registadas.</Text> : null}
+        </> : null}
+
+        {tab === "drivers" ? <>
+          <Text style={s.sectionTitle}>Registar motorista</Text>
+          <TextInput accessibilityLabel="Nome do motorista" placeholder="Nome completo" value={driverName} onChangeText={setDriverName} style={s.input} />
+          <TextInput accessibilityLabel="Telefone do motorista" placeholder="Telefone (+258...)" value={driverPhone} onChangeText={setDriverPhone} keyboardType="phone-pad" style={s.input} />
+          <TextInput accessibilityLabel="Número da carta de condução" placeholder="Número da carta (opcional)" value={licenceNumber} onChangeText={setLicenceNumber} style={s.input} />
+          <Pressable style={s.primary} onPress={saveDriver} disabled={saving || driverName.trim().length < 2}>
+            {saving ? <ActivityIndicator color="#FFF" /> : <Text style={s.primaryText}>Guardar motorista</Text>}
+          </Pressable>
+          <Text style={s.sectionTitle}>Motoristas registados ({drivers.length})</Text>
+          {drivers.map((driver) => (
+            <Pressable key={driver.id} onPress={() => setSelectedDriverId(driver.id)} style={[s.item, selectedDriverId === driver.id && s.selectedItem]}>
+              <Text style={s.itemTitle}>{driver.full_name}</Text>
+              <Text style={s.itemMeta}>{driver.phone || "Sem telefone"} · {driver.status === "active" ? "Activo" : driver.status === "suspended" ? "Suspenso" : "Inactivo"}</Text>
+            </Pressable>
+          ))}
+          {drivers.length === 0 ? <Text style={s.empty}>Ainda não existem motoristas registados.</Text> : null}
+        </> : null}
+
+        {tab === "activities" ? <>
+          <Text style={s.sectionTitle}>Nova actividade</Text>
+          <Text style={s.fieldLabel}>Seleccione a viatura</Text>
+          {vehicles.map((vehicle) => <Pressable key={vehicle.id} onPress={() => setSelectedVehicleId(vehicle.id)} style={[s.item, selectedVehicleId === vehicle.id && s.selectedItem]}><Text style={s.itemTitle}>{vehicle.registration_number}</Text></Pressable>)}
+          <Text style={s.fieldLabel}>Motorista (opcional)</Text>
+          {drivers.map((driver) => <Pressable key={driver.id} onPress={() => setSelectedDriverId(selectedDriverId === driver.id ? "" : driver.id)} style={[s.item, selectedDriverId === driver.id && s.selectedItem]}><Text style={s.itemTitle}>{driver.full_name}</Text></Pressable>)}
+          <Text style={s.fieldLabel}>Tipo de actividade</Text>
+          <View style={s.chips}>{(Object.keys(activityLabels) as FleetActivityType[]).map((value) => (
+            <Pressable key={value} onPress={() => setActivityType(value)} style={[s.chip, activityType === value && s.selectedChip]}>
+              <Text style={[s.chipText, activityType === value && s.selectedChipText]}>{activityLabels[value]}</Text>
+            </Pressable>
+          ))}</View>
+          <Text style={s.selection}>Viatura: {selectedVehicle?.registration_number || "Por seleccionar"}</Text>
+          <Text style={s.selection}>Motorista: {selectedDriver?.full_name || "Não seleccionado"}</Text>
+          <Pressable style={s.primary} onPress={startActivity} disabled={saving || !selectedVehicleId}>
+            {saving ? <ActivityIndicator color="#FFF" /> : <Text style={s.primaryText}>Iniciar actividade</Text>}
+          </Pressable>
+          <Text style={s.sectionTitle}>Actividades recentes</Text>
+          {activities.map((activity) => {
+            const vehicle = vehicles.find((item) => item.id === activity.vehicle_id);
+            const driver = drivers.find((item) => item.id === activity.driver_id);
+            return <View key={activity.id} style={s.item}>
+              <Text style={s.itemTitle}>{activityLabels[activity.activity_type]} · {vehicle?.registration_number || "Viatura"}</Text>
+              <Text style={s.itemMeta}>{driver?.full_name || "Sem motorista"} · {activity.status === "completed" ? "Concluída" : activity.status === "in_progress" ? "Em curso" : activity.status === "cancelled" ? "Cancelada" : "Planeada"}</Text>
+            </View>;
+          })}
+          {activities.length === 0 ? <Text style={s.empty}>Ainda não existem actividades registadas.</Text> : null}
+        </> : null}
+
+        {tab === "finance" ? <>
+          <Text style={s.sectionTitle}>Resultado por viatura</Text>
+          <Text style={s.body}>Movimentos confirmados do mês actual. Registos anulados não entram nos totais.</Text>
+          {summaries.map((summary) => {
+            const vehicle = vehicles.find((item) => item.id === summary.vehicleId);
+            return <View key={summary.vehicleId} style={s.item}>
+              <Text style={s.itemTitle}>{vehicle?.registration_number || summary.vehicleId}</Text>
+              <Text style={s.itemMeta}>Receitas: {money.format(summary.incomeMzn)}</Text>
+              <Text style={s.itemMeta}>Despesas: {money.format(summary.expenseMzn)}</Text>
+              <Text style={s.net}>Resultado: {money.format(summary.netMzn)}</Text>
+            </View>;
+          })}
+          {summaries.length === 0 ? <Text style={s.empty}>Ainda não existem movimentos financeiros associados a viaturas neste mês.</Text> : null}
+        </> : null}
+
+        {tab === "vehicles" ? <View style={s.assignment}>
+          <Text style={s.sectionTitle}>Afectar motorista à viatura</Text>
+          <Text style={s.body}>Seleccione uma viatura e um motorista nas listas acima ou nos separadores correspondentes.</Text>
+          <Text style={s.selection}>Viatura: {selectedVehicle?.registration_number || "Por seleccionar"}</Text>
+          <Text style={s.selection}>Motorista: {selectedDriver?.full_name || "Por seleccionar"}</Text>
+          <Pressable style={s.secondary} onPress={assignDriver} disabled={saving || !selectedVehicleId || !selectedDriverId}>
+            <Text style={s.secondaryText}>Confirmar afectação</Text>
+          </Pressable>
+        </View> : null}
+      </View>
+      <Text style={s.footer}>Os registos financeiros ligados a pagamentos exigem confirmação e lançamento contabilístico no servidor.</Text>
+    </ScrollView>
+  );
+}
+
+const s = StyleSheet.create({
+  page: { flex: 1, backgroundColor: "#F5F7F6" },
+  content: { padding: 20, paddingBottom: 40, width: "100%", maxWidth: 760, alignSelf: "center" },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 28, backgroundColor: "#F5F7F6" },
+  back: { paddingVertical: 8, marginBottom: 12 },
+  link: { color: "#176B55", fontSize: 15, fontWeight: "700" },
+  brand: { color: "#176B55", fontSize: 13, fontWeight: "800", letterSpacing: 2, marginBottom: 10 },
+  title: { color: "#17211D", fontSize: 28, fontWeight: "800", marginBottom: 8 },
+  body: { color: "#59645F", fontSize: 15, lineHeight: 22, marginBottom: 14 },
+  tabs: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginVertical: 14 },
+  tab: { paddingHorizontal: 14, paddingVertical: 12, borderRadius: 10, borderWidth: 1, borderColor: "#CBD5D0", backgroundColor: "#FFF" },
+  activeTab: { backgroundColor: "#176B55", borderColor: "#176B55" },
+  tabText: { color: "#315047", fontSize: 14, fontWeight: "700" },
+  activeTabText: { color: "#FFF" },
+  panel: { backgroundColor: "#FFF", borderWidth: 1, borderColor: "#DCE4E0", borderRadius: 16, padding: 16 },
+  sectionTitle: { color: "#17211D", fontSize: 19, fontWeight: "800", marginTop: 12, marginBottom: 12 },
+  input: { minHeight: 54, borderWidth: 1, borderColor: "#CBD5D0", borderRadius: 11, paddingHorizontal: 14, fontSize: 16, color: "#17211D", marginBottom: 10, backgroundColor: "#FFF", flex: 1 },
+  row: { flexDirection: "row", gap: 10 },
+  half: { minWidth: 0 },
+  fieldLabel: { color: "#35443D", fontSize: 14, fontWeight: "700", marginVertical: 8 },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 10 },
+  chip: { borderWidth: 1, borderColor: "#C8D4CE", borderRadius: 20, paddingHorizontal: 13, paddingVertical: 9, backgroundColor: "#FFF" },
+  selectedChip: { backgroundColor: "#E4F1EB", borderColor: "#176B55" },
+  chipText: { color: "#35443D", fontSize: 13, fontWeight: "600" },
+  selectedChipText: { color: "#176B55" },
+  primary: { minHeight: 54, borderRadius: 11, backgroundColor: "#176B55", alignItems: "center", justifyContent: "center", padding: 12, marginVertical: 12 },
+  primaryText: { color: "#FFF", fontSize: 16, fontWeight: "800" },
+  secondary: { minHeight: 52, borderRadius: 11, borderWidth: 1, borderColor: "#176B55", alignItems: "center", justifyContent: "center", padding: 12, marginVertical: 10 },
+  secondaryText: { color: "#176B55", fontSize: 15, fontWeight: "800" },
+  item: { borderWidth: 1, borderColor: "#E0E7E3", borderRadius: 11, padding: 13, marginBottom: 8, backgroundColor: "#FFF" },
+  selectedItem: { borderColor: "#176B55", backgroundColor: "#EEF6F1" },
+  itemTitle: { color: "#17211D", fontSize: 15, fontWeight: "800", marginBottom: 4 },
+  itemMeta: { color: "#64716A", fontSize: 13, lineHeight: 19 },
+  selection: { color: "#35443D", fontSize: 14, marginVertical: 3 },
+  net: { color: "#176B55", fontSize: 15, fontWeight: "800", marginTop: 5 },
+  assignment: { borderTopWidth: 1, borderTopColor: "#E0E7E3", marginTop: 18, paddingTop: 8 },
+  empty: { color: "#718078", fontSize: 14, paddingVertical: 12 },
+  message: { color: "#9A3B32", backgroundColor: "#FCEDEA", borderRadius: 10, padding: 12, marginVertical: 10, fontSize: 14 },
+  footer: { color: "#78847D", fontSize: 12, lineHeight: 18, textAlign: "center", marginTop: 18 },
+});
