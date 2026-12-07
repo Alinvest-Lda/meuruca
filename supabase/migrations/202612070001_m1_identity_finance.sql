@@ -53,7 +53,7 @@ language sql
 stable
 security definer
 set search_path = ''
-as $
+as $$
   select exists (
     select 1 from public.organization_memberships m
     where m.organization_id = p_organization_id
@@ -71,7 +71,7 @@ language sql
 stable
 security definer
 set search_path = ''
-as $
+as $$
   select exists (
     select 1 from public.organization_memberships m
     where m.organization_id = p_organization_id
@@ -91,14 +91,14 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 begin
   insert into public.profiles (id, full_name)
   values (new.id, nullif(new.raw_user_meta_data ->> 'full_name', ''))
   on conflict (id) do nothing;
   return new;
 end;
-$;
+$$;
 revoke all on function public.handle_new_auth_user() from public, anon, authenticated;
 
 drop trigger if exists on_auth_user_created_meuruca on auth.users;
@@ -111,14 +111,14 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 begin
   insert into public.organization_memberships (organization_id, user_id, role)
   values (new.id, new.owner_user_id, 'owner')
   on conflict (organization_id, user_id) do nothing;
   return new;
 end;
-$;
+$$;
 revoke all on function public.create_owner_membership() from public, anon, authenticated;
 
 create trigger organization_owner_membership
@@ -184,7 +184,7 @@ create or replace function public.validate_journal_line_tenant()
 returns trigger
 language plpgsql
 set search_path = ''
-as $
+as $$
 declare
   v_entry public.journal_entries%rowtype;
   v_account public.ledger_accounts%rowtype;
@@ -203,7 +203,7 @@ begin
   end if;
   return new;
 end;
-$;
+$$;
 revoke all on function public.validate_journal_line_tenant() from public, anon, authenticated;
 create trigger journal_line_tenant_guard
   before insert or update on public.journal_lines
@@ -213,7 +213,7 @@ create or replace function public.guard_posted_journal_mutation()
 returns trigger
 language plpgsql
 set search_path = ''
-as $
+as $$
 declare
   v_entry_id uuid;
   v_status public.journal_status;
@@ -231,7 +231,7 @@ begin
   if tg_op = 'DELETE' then return old; end if;
   return new;
 end;
-$;
+$$;
 revoke all on function public.guard_posted_journal_mutation() from public, anon, authenticated;
 
 create trigger journal_entry_immutable
@@ -246,7 +246,7 @@ returns void
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare
   v_entry public.journal_entries%rowtype;
   v_lines integer;
