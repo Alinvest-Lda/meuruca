@@ -45,7 +45,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 begin
   if new.user_id is not null and not exists (
     select 1 from public.organization_memberships m
@@ -58,7 +58,7 @@ begin
   end if;
   return new;
 end;
-$;
+$$;
 revoke all on function public.validate_fleet_driver_membership() from public, anon, authenticated;
 
 create trigger fleet_driver_membership_guard
@@ -120,12 +120,12 @@ create or replace function public.set_fleet_updated_at()
 returns trigger
 language plpgsql
 set search_path = ''
-as $
+as $$
 begin
   new.updated_at := now();
   return new;
 end;
-$;
+$$;
 revoke all on function public.set_fleet_updated_at() from public, anon, authenticated;
 
 create trigger fleet_vehicles_updated_at
@@ -326,7 +326,7 @@ create or replace function public.guard_fleet_financial_attribution_mutation()
 returns trigger
 language plpgsql
 set search_path = ''
-as $
+as $$
 begin
   if tg_op = 'DELETE' then
     raise exception 'Financial attribution records cannot be deleted; void the record with a reason';
@@ -369,7 +369,7 @@ begin
 
   return new;
 end;
-$;
+$$;
 revoke all on function public.guard_fleet_financial_attribution_mutation() from public, anon, authenticated;
 
 create trigger fleet_financial_attribution_immutable
