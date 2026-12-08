@@ -1,5 +1,5 @@
 -- M2 fleet operations and financial attribution smoke test.
--- Prerequisite: migrations through 20261208000700_m2_fleet_operations_foundation.sql.
+-- Prerequisites: M1 migrations through 20261208001200 and M2 migration 20261208001300.
 -- Run only on a disposable development database; every change is rolled back.
 
 begin;
@@ -16,10 +16,16 @@ values ('88888888-8888-4888-8888-888888888888','authenticated','authenticated',
         '{"provider":"email","providers":["email"]}'::jsonb,
         '{"full_name":"M2 Fleet Driver"}'::jsonb,now(),now());
 
+insert into auth.users (id,aud,role,email,raw_app_meta_data,raw_user_meta_data,created_at,updated_at)
+values ('66666666-6666-4666-8666-666666666666','authenticated','authenticated',
+        'm2-fleet-foreign-owner@meuruca.invalid',
+        '{"provider":"email","providers":["email"]}'::jsonb,
+        '{"full_name":"M2 Foreign Tenant Owner"}'::jsonb,now(),now());
+
 insert into public.organizations(id,name,owner_user_id)
 values
 ('cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd','M2 Fleet Test Org','77777777-7777-4777-8777-777777777777'),
-('dededede-dede-4ede-8ede-dededededede','M2 Fleet Foreign Org','77777777-7777-4777-8777-777777777777');
+('dededede-dede-4ede-8ede-dededededede','M2 Fleet Foreign Org','66666666-6666-4666-8666-666666666666');
 
 insert into public.fleet_vehicles(
   id,organization_id,registration_number,make,model,vehicle_type,ownership_type
@@ -289,6 +295,13 @@ begin
   where organization_id='cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd';
   if v_count <> 2 then
     raise exception 'Active subscription should expose the two tenant vehicles; got %',v_count;
+  end if;
+
+  -- A tenant-wide query must silently exclude another organization's rows,
+  -- including when that foreign organization has no active subscription.
+  select count(*) into v_count from public.fleet_vehicles;
+  if v_count <> 2 then
+    raise exception 'RLS must hide foreign-organization vehicles without raising; visible rows: %',v_count;
   end if;
 end
 $gate$;
