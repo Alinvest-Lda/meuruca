@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { collectAllPages } from "./pagination";
 import {
   assertOrganizationId,
   validateDriverInput,
@@ -190,14 +191,7 @@ export async function listFleetFinancialAttributions(
   // Read the live payment state with each attribution. A provider reversal can
   // arrive after the original attribution was created; the immutable attribution
   // row alone is therefore not sufficient to determine report eligibility.
-  const pageSize = 500;
-  const records: any[] = [];
-  let page = 0;
-
-  // Reports must not silently omit older movements when an organization has
-  // more than one page of financial history. Stable ordering avoids duplicate
-  // or skipped rows when timestamps are equal.
-  while (true) {
+  const records = await collectAllPages(async (from, to) => {
     let query = client.from("fleet_financial_attributions")
       .select("*, payment_transactions(status)")
       .eq("organization_id", organizationId)
@@ -207,13 +201,10 @@ export async function listFleetFinancialAttributions(
     if (options.from) query = query.gte("occurred_at", options.from);
     if (options.to) query = query.lt("occurred_at", options.to);
 
-    const { data, error } = await query.range(page * pageSize, (page + 1) * pageSize - 1);
+    const { data, error } = await query.range(from, to);
     throwIfError(error);
-    const batch = data ?? [];
-    records.push(...batch);
-    if (batch.length < pageSize) break;
-    page += 1;
-  }
+    return data ?? [];
+  });
 
   return records.map((row: any) => ({
     ...row,
