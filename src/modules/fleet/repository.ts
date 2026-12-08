@@ -187,7 +187,11 @@ export async function listFleetFinancialAttributions(
   options: { vehicleId?: string; from?: string; to?: string } = {},
 ): Promise<FleetFinancialAttribution[]> {
   assertOrganizationId(organizationId);
-  let query = client.from("fleet_financial_attributions").select("*")
+  // Read the live payment state with each attribution. A provider reversal can
+  // arrive after the original attribution was created; the immutable attribution
+  // row alone is therefore not sufficient to determine report eligibility.
+  let query = client.from("fleet_financial_attributions")
+    .select("*, payment_transactions(status)")
     .eq("organization_id", organizationId)
     .order("occurred_at", { ascending: false });
   if (options.vehicleId) query = query.eq("vehicle_id", options.vehicleId);
@@ -195,7 +199,11 @@ export async function listFleetFinancialAttributions(
   if (options.to) query = query.lt("occurred_at", options.to);
   const { data, error } = await query.limit(500);
   throwIfError(error);
-  return (data ?? []) as FleetFinancialAttribution[];
+  return (data ?? []).map((row: any) => ({
+    ...row,
+    payment_status: row.payment_transactions?.status ?? null,
+    payment_transactions: undefined,
+  })) as FleetFinancialAttribution[];
 }
 
 
