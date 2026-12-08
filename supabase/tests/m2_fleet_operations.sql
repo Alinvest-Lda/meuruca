@@ -83,6 +83,38 @@ insert into public.fleet_vehicle_assignments(
   now(),'active'
 );
 
+-- Assignment closure is a one-way, auditable history transition.
+do $assignment$
+declare
+  v_assignment_id uuid;
+  v_rejected boolean := false;
+begin
+  insert into public.fleet_vehicle_assignments(
+    organization_id,vehicle_id,driver_id,started_at,status
+  ) values (
+    'cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd',
+    'cdcd0000-0001-4000-8000-000000000002',
+    'cdcd0000-0002-4000-8000-000000000002',
+    now(),'active'
+  ) returning id into v_assignment_id;
+
+  update public.fleet_vehicle_assignments
+  set status='closed',ended_at=now()
+  where id=v_assignment_id;
+
+  begin
+    update public.fleet_vehicle_assignments
+    set status='active',ended_at=null
+    where id=v_assignment_id;
+  exception when others then
+    v_rejected := true;
+  end;
+  if not v_rejected then
+    raise exception 'Closed assignment was reactivated';
+  end if;
+end
+$assignment$;
+
 do $m2$
 declare v_rejected boolean := false;
 begin
