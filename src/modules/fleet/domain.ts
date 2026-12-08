@@ -4,6 +4,9 @@ import type {
   VehicleFinancialSummary,
   FleetActivityType,
   DriverFinancialSummary,
+  FleetActivity,
+  FleetFuelRecord,
+  FleetMaintenanceOrder,
 } from "./types";
 
 const incomePurposes: readonly FleetPurposeCode[] = [
@@ -247,4 +250,99 @@ export function validateFleetDriverStatusTransition(
   if (current !== next && !allowed[current].includes(next)) {
     throw new Error("A transição do estado do motorista não é permitida.");
   }
+}
+
+
+export interface FleetOperationalDiscrepancy {
+  code: "odometer_regression" | "activity_missing_odometer" | "financial_without_activity" | "payment_not_settled";
+  severity: "warning" | "error";
+  vehicleId: string | null;
+  message: string;
+}
+
+/**
+ * Cross-checks operational odometer events and finance attribution.
+ * Missing links/readings are warnings; a decreasing odometer is an error.
+ */
+export function analyzeFleetOperationalDiscrepancies(input: {
+  activities: readonly FleetActivity[];
+  fuelRecords: readonly FleetFuelRecord[];
+  maintenanceOrders: readonly FleetMaintenanceOrder[];
+  financialRecords: readonly FleetFinancialAttribution[];
+}): FleetOperationalDiscrepancy[] {
+  const issues: FleetOperationalDiscrepancy[] = [];
+  const events: Array<{ vehicleId: string; occurredAt: number; reading: number; source: string }> = [];
+
+  for (const activity of input.activities) {
+    if (activity.status === "completed" && (activity.odometer_start == null || activity.odometer_end == null)) {
+      issues.push({
+        code: "activity_missing_odometer", severity: "warning", vehicleId: activity.vehicle_id,
+        message: "Actividade concluída sem leitura inicial e/ou final do odómetro.",
+      });
+    }
+    if (activity.odometer_start != null && activity.started_at) {
+      const occurredAt = Date.parse(activity.started_at);
+      if (Number.isFinite(occurredAt) && Number.isFinite(activity.odometer_start)) {
+        events.push({ vehicleId: activity.vehicle_id, occurredAt, reading: activity.odometer_start, source: "início de actividade" });
+      }
+    }
+    if (activity.odometer_end != null && activity.completed_at) {
+      const occurredAt = Date.parse(activity.completed_at);
+      if (Number.isFinite(occurredAt) && Number.isFinite(activity.odometer_end)) {
+        events.push({ vehicleId: activity.vehicle_id, occurredAt, reading: activity.odometer_end, source: "fim de actividade" });
+      }
+    }
+  }
+
+  for (const fuel of input.fuelRecords) {
+    const occurredAt = Date.parse(fuel.filled_at);
+    if (Number.isFinite(occurredAt) && Number.isFinite(fuel.odometer_reading)) {
+      events.push({ vehicleId: fuel.vehicle_id, occurredAt, reading: fuel.odometer_reading, source: "abastecimento" });
+    }
+  }
+  for (const order of input.maintenanceOrders) {
+    if (order.odometer_reading == null) continue;
+    const occurredAt = Date.parse(order.opened_at || order.created_at);
+    if (Number.isFinite(occurredAt) && Number.isFinite(order.odometer_reading)) {
+      events.push({ vehicleId: order.vehicle_id, occurredAt, reading: order.odometer_reading, source: "manutenção" });
+    }
+  }
+
+  const byVehicle = new Map<string, typeof events>();
+  for (const event of events) {
+    const list = byVehicle.get(event.vehicleId) ?? [];
+    list.push(event);
+    byVehicle.set(event.vehicleId, list);
+  }
+  for (const [vehicleId, vehicleEvents] of byVehicle) {
+    vehicleEvents.sort((a, b) => a.occurredAt - b.occurredAt);
+    for (let index = 1; index < vehicleEvents.length; index += 1) {
+      const previous = vehicleEvents[index - 1];
+      const current = vehicleEvents[index];
+      if (current.reading < previous.reading) {
+        issues.push({
+          code: "odometer_regression", severity: "error", vehicleId,
+          message: `Odómetro decrescente: ${current.reading} km em ${current.source}, abaixo dos ${previous.reading} km registados anteriormente.`,
+        });
+      }
+    }
+  }
+
+  for (const record of input.financialRecords) {
+    if (record.status === "voided") continue;
+    if (!record.vehicle_id || !record.activity_id) {
+      issues.push({
+        code: "financial_without_activity", severity: "warning", vehicleId: record.vehicle_id,
+        message: "Movimento financeiro sem associação completa a viatura e actividade.",
+      });
+    }
+    if (record.source_type === "payment" && record.payment_status !== "succeeded") {
+      issues.push({
+        code: "payment_not_settled", severity: "error", vehicleId: record.vehicle_id,
+        message: "Movimento ligado a pagamento sem confirmação de liquidação pelo provedor.",
+      });
+    }
+  }
+
+  return issues;
 }
