@@ -1,5 +1,5 @@
 -- M2 incident register smoke test. Run only on a disposable development database.
--- Requires foundation migration 20261208000700 and incident migration 20261208000900.
+-- Requires M1 migrations through 20261208001200 and M2 migrations 20261208001300 and 20261208001500.
 begin;
 insert into auth.users (id,aud,role,email,raw_app_meta_data,raw_user_meta_data,created_at,updated_at)
 values ('99990000-0000-4000-8000-000000000001','authenticated','authenticated',
