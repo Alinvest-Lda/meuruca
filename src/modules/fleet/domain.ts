@@ -179,3 +179,18 @@ export function validateActivityCancellationReason(reason: string): void {
     throw new Error("O motivo do cancelamento deve ter entre 3 e 500 caracteres.");
   }
 }
+
+export function calculateFuelEfficiency(
+  previous: { odometer_reading: number; is_full_tank: boolean },
+  current: { odometer_reading: number; litres: number; is_full_tank: boolean },
+): number | null {
+  if (!previous.is_full_tank || !current.is_full_tank) return null;
+  if (!Number.isFinite(previous.odometer_reading) || !Number.isFinite(current.odometer_reading)
+      || current.odometer_reading <= previous.odometer_reading) {
+    throw new Error("A leitura actual do odómetro deve ser superior à anterior.");
+  }
+  if (!Number.isFinite(current.litres) || current.litres <= 0) {
+    throw new Error("A quantidade abastecida deve ser superior a zero.");
+  }
+  return Number(((current.odometer_reading - previous.odometer_reading) / current.litres).toFixed(2));
+}
