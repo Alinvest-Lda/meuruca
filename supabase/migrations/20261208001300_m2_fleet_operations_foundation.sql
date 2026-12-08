@@ -428,10 +428,13 @@ language sql
 stable
 set search_path = ''
 as $$
-  select coalesce(
-    (public.check_subscription_access(p_organization_id, 'app')->>'allowed')::boolean,
-    false
-  );
+  select case
+    when not private.is_org_member(p_organization_id) then false
+    else coalesce(
+      (public.check_subscription_access(p_organization_id, 'app')->>'allowed')::boolean,
+      false
+    )
+  end;
 $$;
 revoke all on function private.has_fleet_app_access(uuid) from public, anon;
 grant execute on function private.has_fleet_app_access(uuid) to authenticated;
