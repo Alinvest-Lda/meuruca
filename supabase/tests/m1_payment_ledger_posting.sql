@@ -52,6 +52,16 @@ declare
   v_reversal_debits numeric(18,2);
   v_reversal_credits numeric(18,2);
 begin
+  if has_function_privilege('authenticated', 'private.post_journal_entry(uuid)', 'EXECUTE') then
+    raise exception 'Authenticated clients must not execute the private journal posting helper';
+  end if;
+  if to_regprocedure('public.post_journal_entry(uuid)') is not null then
+    raise exception 'The public journal posting RPC must remain unavailable';
+  end if;
+  if not has_function_privilege('service_role', 'private.post_journal_entry(uuid)', 'EXECUTE') then
+    raise exception 'Trusted backend must retain private journal posting permission';
+  end if;
+
   select * into v_payment
   from public.create_payment_request(
     'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
@@ -209,6 +219,55 @@ begin
   if not v_reversal_replay.reused
      or v_reversal_replay.reversal_journal_entry_id <> v_reversal.reversal_journal_entry_id then
     raise exception 'Repeated reversal did not reuse the original compensating journal';
+  end if;
+
+  -- The audit link is append-only, including for the trusted backend.
+  v_rejected := false;
+  begin
+    update public.payment_ledger_reversals
+      set created_at = now()
+      where payment_transaction_id = v_payment.payment_transaction_id;
+  exception when others then v_rejected := true;
+  end;
+  if not v_rejected then
+    raise exception 'Payment ledger reversal audit link was mutable';
+  end if;
+
+  -- A reversal received before ledger posting must not create a fake journal.
+  select * into v_pending
+  from public.create_payment_request(
+    'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+    'mpesa','collection',300,'M1-LEDGER-EARLY-REVERSAL','m1-ledger-early-reversal-key',
+    null,'55555555-5555-4555-8555-555555555555','258841234567'
+  );
+
+  perform * from public.apply_payment_provider_event(
+    'mpesa','evt-m1-ledger-early-success','M1-LEDGER-EARLY-REVERSAL',
+    'SIM-M1-LEDGER-EARLY','succeeded',300,'EXT-M1-LEDGER-EARLY',null
+  );
+  perform * from public.apply_payment_provider_event(
+    'mpesa','evt-m1-ledger-early-reversed','M1-LEDGER-EARLY-REVERSAL',
+    'SIM-M1-LEDGER-EARLY','reversed',300,'EXT-M1-LEDGER-EARLY',null
+  );
+
+  if exists (
+    select 1 from public.payment_ledger_reversals
+    where payment_transaction_id = v_pending.payment_transaction_id
+  ) then
+    raise exception 'A reversal without an original ledger posting created an artificial reversal link';
+  end if;
+
+  v_rejected := false;
+  begin
+    perform * from public.post_confirmed_payment_by_purpose(
+      v_pending.payment_transaction_id,
+      'trip_income',
+      'Tentativa de lançamento após estorno'
+    );
+  exception when others then v_rejected := true;
+  end;
+  if not v_rejected then
+    raise exception 'A reversed payment was posted after its provider reversal';
   end if;
 end $;
 
