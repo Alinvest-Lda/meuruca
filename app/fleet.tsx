@@ -200,7 +200,7 @@ export default function FleetScreen() {
     if (!supabase || !organizationId) throw new Error("A sessão ou organização não está disponível.");
     await updateFleetIncidentStatus(supabase, {
       organizationId, incidentId, status,
-      resolutionNotes: incidentResolutionById[incidentId] || "",
+      resolutionNotes: incidentResolutionById[incidentId] || incidents.find((item) => item.id === incidentId)?.resolution_notes || "",
     });
     setIncidentResolutionById((current) => ({ ...current, [incidentId]: "" }));
   }, status === "investigating" ? "Ocorrência em investigação." : status === "resolved" ? "Ocorrência resolvida." : "Ocorrência encerrada.");
