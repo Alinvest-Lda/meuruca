@@ -26,20 +26,28 @@ export async function listFleetVehicles(
   client: SupabaseClient, organizationId: string,
 ): Promise<FleetVehicle[]> {
   assertOrganizationId(organizationId);
-  const { data, error } = await client.from("fleet_vehicles").select("*")
-    .eq("organization_id", organizationId).order("registration_number");
-  throwIfError(error);
-  return (data ?? []) as FleetVehicle[];
+  return collectAllPages(async (from, to) => {
+    const { data, error } = await client.from("fleet_vehicles").select("*")
+      .eq("organization_id", organizationId)
+      .order("registration_number").order("id")
+      .range(from, to);
+    throwIfError(error);
+    return (data ?? []) as FleetVehicle[];
+  });
 }
 
 export async function listFleetDrivers(
   client: SupabaseClient, organizationId: string,
 ): Promise<FleetDriver[]> {
   assertOrganizationId(organizationId);
-  const { data, error } = await client.from("fleet_drivers").select("*")
-    .eq("organization_id", organizationId).order("full_name");
-  throwIfError(error);
-  return (data ?? []) as FleetDriver[];
+  return collectAllPages(async (from, to) => {
+    const { data, error } = await client.from("fleet_drivers").select("*")
+      .eq("organization_id", organizationId)
+      .order("full_name").order("id")
+      .range(from, to);
+    throwIfError(error);
+    return (data ?? []) as FleetDriver[];
+  });
 }
 
 export async function createFleetVehicle(
@@ -109,12 +117,16 @@ export async function listFleetActivities(
   client: SupabaseClient, organizationId: string, vehicleId?: string,
 ): Promise<FleetActivity[]> {
   assertOrganizationId(organizationId);
-  let query = client.from("fleet_activities").select("*")
-    .eq("organization_id", organizationId).order("started_at", { ascending: false });
-  if (vehicleId) query = query.eq("vehicle_id", vehicleId);
-  const { data, error } = await query.limit(100);
-  throwIfError(error);
-  return (data ?? []) as FleetActivity[];
+  return collectAllPages(async (from, to) => {
+    let query = client.from("fleet_activities").select("*")
+      .eq("organization_id", organizationId)
+      .order("started_at", { ascending: false, nullsFirst: false })
+      .order("id", { ascending: false });
+    if (vehicleId) query = query.eq("vehicle_id", vehicleId);
+    const { data, error } = await query.range(from, to);
+    throwIfError(error);
+    return (data ?? []) as FleetActivity[];
+  });
 }
 
 
@@ -218,12 +230,16 @@ export async function listFleetAssignments(
   client: SupabaseClient, organizationId: string,
 ): Promise<FleetVehicleAssignment[]> {
   assertOrganizationId(organizationId);
-  const { data, error } = await client.from("fleet_vehicle_assignments").select("*")
-    .eq("organization_id", organizationId)
-    .eq("status", "active")
-    .order("started_at", { ascending: false });
-  throwIfError(error);
-  return (data ?? []) as FleetVehicleAssignment[];
+  return collectAllPages(async (from, to) => {
+    const { data, error } = await client.from("fleet_vehicle_assignments").select("*")
+      .eq("organization_id", organizationId)
+      .eq("status", "active")
+      .order("started_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(from, to);
+    throwIfError(error);
+    return (data ?? []) as FleetVehicleAssignment[];
+  });
 }
 
 export async function closeFleetAssignment(
