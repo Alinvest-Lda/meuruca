@@ -768,7 +768,8 @@ export default function FleetScreen() {
             <Text style={s.itemMeta}>Ordens de manutenção abertas no dia: {dailyReport.dailyMaintenance.length}</Text><Text style={s.itemTitle}>{money.format(dailyReport.dailyMaintenance.reduce((sum, item) => sum + Number(item.cost_amount), 0))}</Text>
             <Text style={s.itemMeta}>Estes custos não são adicionados automaticamente às despesas financeiras acima.</Text>
           </View>
-          <Text style={s.sectionTitle}>Divergências a verificar</Text>
+          <Text style={s.sectionTitle}>Divergências da frota</Text>
+          <Text style={s.body}>Verificações sobre os registos actualmente carregados; não se limitam à data seleccionada.</Text>
           <View style={s.item}>
             <Text style={s.itemTitle}>{operationalDiscrepancies.length} alertas identificados</Text>
             <Text style={s.itemMeta}>{operationalDiscrepancies.filter((item) => item.severity === "error").length} inconsistências críticas de dados · {operationalDiscrepancies.filter((item) => item.severity === "warning").length} avisos de informação incompleta.</Text>
@@ -781,7 +782,8 @@ export default function FleetScreen() {
             </View>;
           })}
           {operationalDiscrepancies.length === 0 ? <Text style={s.empty}>Não foram detectadas divergências nos registos actualmente carregados.</Text> : null}
-          <Text style={s.sectionTitle}>Ocorrências e pendências</Text>
+          <Text style={s.sectionTitle}>Pendências em aberto</Text>
+          <Text style={s.body}>Backlog actual da frota, independentemente do dia escolhido no relatório.</Text>
           <View style={s.item}>
             <Text style={s.itemTitle}>{dailyReport.openIncidents.length} ocorrências por encerrar</Text>
             <Text style={s.itemMeta}>{dailyReport.openIncidents.filter((item) => item.severity === "critical" || item.severity === "high").length} de gravidade alta ou crítica.</Text>
