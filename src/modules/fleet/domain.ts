@@ -219,3 +219,32 @@ export function validateFleetIncidentResolution(status: string, notes: string): 
     throw new Error("Registe uma nota de resolução com pelo menos 3 caracteres.");
   }
 }
+
+
+export function validateFleetVehicleStatusTransition(
+  current: "active" | "inactive" | "maintenance",
+  next: "active" | "inactive" | "maintenance",
+): void {
+  const allowed: Record<typeof current, readonly string[]> = {
+    active: ["inactive","maintenance"],
+    inactive: ["active","maintenance"],
+    maintenance: ["active","inactive"],
+  };
+  if (current !== next && !allowed[current].includes(next)) {
+    throw new Error("A transição do estado da viatura não é permitida.");
+  }
+}
+
+export function validateFleetDriverStatusTransition(
+  current: "active" | "inactive" | "suspended",
+  next: "active" | "inactive" | "suspended",
+): void {
+  const allowed: Record<typeof current, readonly string[]> = {
+    active: ["inactive","suspended"],
+    inactive: ["active","suspended"],
+    suspended: ["active","inactive"],
+  };
+  if (current !== next && !allowed[current].includes(next)) {
+    throw new Error("A transição do estado do motorista não é permitida.");
+  }
+}
