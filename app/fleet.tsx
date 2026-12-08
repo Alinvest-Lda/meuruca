@@ -14,7 +14,7 @@ import {
   createFleetIncident, listFleetIncidents, updateFleetIncidentStatus,
   updateFleetVehicle, updateFleetDriver, listFleetEntityHistory,
 } from "@/modules/fleet/repository";
-import { calculateFuelEfficiency, summarizeDriverFinancials, summarizeVehicleFinancials } from "@/modules/fleet/domain";
+import { analyzeFleetOperationalDiscrepancies, calculateFuelEfficiency, summarizeDriverFinancials, summarizeVehicleFinancials } from "@/modules/fleet/domain";
 import type {
   FleetActivity, FleetActivityType, FleetDriver, FleetPurposeCode, FleetVehicle, FleetVehicleAssignment, FleetVehicleType,
   FleetMaintenanceOrder, FleetFuelRecord, FleetFuelType, FleetIncident,
@@ -439,6 +439,10 @@ export default function FleetScreen() {
     return { activitiesStarted, activitiesCompleted, dailyMovements, incomeMzn, expenseMzn, netMzn: incomeMzn - expenseMzn, dailyFuel, dailyMaintenance, openIncidents, pendingActivities, knownMileage, mileageMissing, activeVehicleCount: activeVehicles.size };
   }, [activities, financial, fuelRecords, incidents, maintenanceOrders, dailyReportDate]);
 
+  const operationalDiscrepancies = useMemo(() => analyzeFleetOperationalDiscrepancies({
+    activities, fuelRecords, maintenanceOrders, financialRecords: financial,
+  }), [activities, fuelRecords, maintenanceOrders, financial]);
+
   const selectedVehicle = vehicles.find((item) => item.id === selectedVehicleId);
   const selectedDriver = drivers.find((item) => item.id === selectedDriverId);
 
@@ -765,6 +769,19 @@ export default function FleetScreen() {
             <Text style={s.itemMeta}>Ordens de manutenção abertas no dia: {dailyReport.dailyMaintenance.length}</Text><Text style={s.itemTitle}>{money.format(dailyReport.dailyMaintenance.reduce((sum, item) => sum + Number(item.cost_amount), 0))}</Text>
             <Text style={s.itemMeta}>Estes custos não são adicionados automaticamente às despesas financeiras acima.</Text>
           </View>
+          <Text style={s.sectionTitle}>Divergências a verificar</Text>
+          <View style={s.item}>
+            <Text style={s.itemTitle}>{operationalDiscrepancies.length} alertas identificados</Text>
+            <Text style={s.itemMeta}>{operationalDiscrepancies.filter((item) => item.severity === "error").length} inconsistências críticas de dados · {operationalDiscrepancies.filter((item) => item.severity === "warning").length} avisos de informação incompleta.</Text>
+          </View>
+          {operationalDiscrepancies.slice(0, 30).map((issue, index) => {
+            const vehicle = vehicles.find((item) => item.id === issue.vehicleId);
+            return <View key={`${issue.code}-${issue.vehicleId || "general"}-${index}`} style={s.item}>
+              <Text style={s.itemTitle}>{issue.severity === "error" ? "Inconsistência" : "Verificação recomendada"} · {vehicle?.registration_number || "Sem viatura identificada"}</Text>
+              <Text style={s.itemMeta}>{issue.message}</Text>
+            </View>;
+          })}
+          {operationalDiscrepancies.length === 0 ? <Text style={s.empty}>Não foram detectadas divergências nos registos actualmente carregados.</Text> : null}
           <Text style={s.sectionTitle}>Ocorrências e pendências</Text>
           <View style={s.item}>
             <Text style={s.itemTitle}>{dailyReport.openIncidents.length} ocorrências por encerrar</Text>
