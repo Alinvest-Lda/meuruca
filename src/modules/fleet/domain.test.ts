@@ -1,0 +1,134 @@
+import {
+  assertOrganizationId,
+  summarizeVehicleFinancials,
+  summarizeDriverFinancials,
+  validateDriverInput,
+  validateActivityInput,
+  validateFinancialAttributionInput,
+  validateFinancialPurpose,
+  validateVehicleInput,
+} from "./domain";
+import type { FleetFinancialAttribution } from "./types";
+
+const base: FleetFinancialAttribution = {
+  id: "1", organization_id: "org", record_type: "income", purpose_code: "trip_income",
+  source_type: "cash", payment_transaction_id: null, vehicle_id: "vehicle-1",
+  driver_id: null, activity_id: null, amount: 500, currency: "MZN",
+  occurred_at: "2026-12-01T10:00:00.000Z", description: "Receita de viagem",
+  status: "confirmed", payment_status: null, voided_at: null, voided_by: null, void_reason: null,
+};
+
+describe("fleet domain validation", () => {
+  it("accepts a valid vehicle registration and year", () => {
+    expect(() => validateVehicleInput({ registrationNumber: "AAA-123-MZ", manufactureYear: 2020 })).not.toThrow();
+  });
+
+  it("rejects invalid vehicle registration and year", () => {
+    expect(() => validateVehicleInput({ registrationNumber: "A", manufactureYear: 2200 })).toThrow();
+  });
+
+  it("validates Mozambican driver phone format", () => {
+    expect(() => validateDriverInput({ fullName: "Motorista", phone: "+258 84 123 4567" })).not.toThrow();
+    expect(() => validateDriverInput({ fullName: "M", phone: "841234567" })).toThrow();
+  });
+
+  it("requires a valid organization UUID", () => {
+    expect(() => assertOrganizationId("cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd")).not.toThrow();
+    expect(() => assertOrganizationId("not-an-id")).toThrow();
+  });
+
+  it("validates activity chronology and odometer readings", () => {
+    expect(() => validateActivityInput({
+      activityType: "trip",
+      startedAt: "2026-12-01T08:00:00.000Z",
+      completedAt: "2026-12-01T09:00:00.000Z",
+      odometerStart: 12000,
+      odometerEnd: 12025,
+    })).not.toThrow();
+    expect(() => validateActivityInput({
+      activityType: "trip",
+      startedAt: "2026-12-01T09:00:00.000Z",
+      completedAt: "2026-12-01T08:00:00.000Z",
+    })).toThrow();
+    expect(() => validateActivityInput({
+      activityType: "trip", odometerStart: 12000, odometerEnd: 11900,
+    })).toThrow();
+  });
+
+  it("requires manual/payment source and amount consistency", () => {
+    expect(() => validateFinancialAttributionInput({
+      recordType: "expense", purposeCode: "fuel_expense", sourceType: "cash",
+      amount: 800, description: "Abastecimento",
+    })).not.toThrow();
+    expect(() => validateFinancialAttributionInput({
+      recordType: "income", purposeCode: "trip_income", sourceType: "payment",
+      amount: 500, description: "Receita sem referência", paymentTransactionId: null,
+    })).toThrow();
+    expect(() => validateFinancialAttributionInput({
+      recordType: "expense", purposeCode: "fuel_expense", sourceType: "manual",
+      amount: 0, description: "Combustível",
+    })).toThrow();
+  });
+
+  it("keeps income and expense purposes separate", () => {
+    expect(() => validateFinancialPurpose("income", "trip_income")).not.toThrow();
+    expect(() => validateFinancialPurpose("expense", "fuel_expense")).not.toThrow();
+    expect(() => validateFinancialPurpose("income", "fuel_expense")).toThrow();
+  });
+});
+
+describe("vehicle financial summary", () => {
+  it("totals confirmed records by vehicle and excludes voided/out-of-period records", () => {
+    const records = [
+      base,
+      { ...base, id: "2", record_type: "expense", purpose_code: "fuel_expense",
+        amount: 100, occurred_at: "2026-12-02T10:00:00.000Z" },
+      { ...base, id: "3", status: "voided", amount: 900 },
+      { ...base, id: "4", vehicle_id: "vehicle-2", occurred_at: "2027-01-01T00:00:00.000Z" },
+      { ...base, id: "5", vehicle_id: null, amount: 300 },
+    ] as FleetFinancialAttribution[];
+
+    expect(summarizeVehicleFinancials(records, "2026-12-01T00:00:00.000Z", "2027-01-01T00:00:00.000Z"))
+      .toEqual([{
+        vehicleId: "vehicle-1", incomeMzn: 500, expenseMzn: 100, netMzn: 400, records: 2,
+      }]);
+  });
+
+  it("excludes provider-reversed payments from vehicle and driver results", () => {
+    const records = [
+      { ...base, id: "manual", amount: 300, source_type: "cash" as const },
+      { ...base, id: "paid", amount: 700, source_type: "payment" as const,
+        payment_transaction_id: "payment-1", payment_status: "succeeded" as const,
+        driver_id: "driver-1" },
+      { ...base, id: "reversed", amount: 900, source_type: "payment" as const,
+        payment_transaction_id: "payment-2", payment_status: "reversed" as const,
+        driver_id: "driver-1" },
+    ] as FleetFinancialAttribution[];
+
+    expect(summarizeVehicleFinancials(records, "2026-12-01T00:00:00.000Z", "2027-01-01T00:00:00.000Z"))
+      .toEqual([{ vehicleId: "vehicle-1", incomeMzn: 1000, expenseMzn: 0, netMzn: 1000, records: 2 }]);
+    expect(summarizeDriverFinancials(records, "2026-12-01T00:00:00.000Z", "2027-01-01T00:00:00.000Z"))
+      .toEqual([{ driverId: "driver-1", incomeMzn: 700, expenseMzn: 0, netMzn: 700, records: 1 }]);
+  });
+
+  it("rejects an invalid reporting period", () => {
+    expect(() => summarizeVehicleFinancials([], "2027-01-01", "2026-01-01")).toThrow();
+  });
+
+  it("aggregates confirmed income and expenses by driver for the selected period", () => {
+    const records = [
+      { ...base, id: "d1", driver_id: "driver-1", amount: 700 },
+      { ...base, id: "d2", driver_id: "driver-1", record_type: "expense",
+        purpose_code: "fuel_expense", amount: 200 },
+      { ...base, id: "d3", driver_id: "driver-2", amount: 400 },
+      { ...base, id: "d4", driver_id: "driver-1", status: "voided", amount: 900 },
+      { ...base, id: "d5", driver_id: "driver-1", occurred_at: "2027-01-01T00:00:00.000Z" },
+    ] as FleetFinancialAttribution[];
+
+    expect(summarizeDriverFinancials(records, "2026-12-01T00:00:00.000Z", "2027-01-01T00:00:00.000Z"))
+      .toEqual([
+        { driverId: "driver-1", incomeMzn: 700, expenseMzn: 200, netMzn: 500, records: 2 },
+        { driverId: "driver-2", incomeMzn: 400, expenseMzn: 0, netMzn: 400, records: 1 },
+      ]);
+  });
+});
