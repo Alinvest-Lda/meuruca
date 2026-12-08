@@ -25,6 +25,27 @@ const base: FleetFinancialAttribution = {
   status: "confirmed", payment_status: null, voided_at: null, voided_by: null, void_reason: null,
 };
 
+describe("Maputo daily reporting dates", () => {
+  it("accepts real calendar dates and rejects impossible dates", () => {
+    expect(isValidFleetDateKey("2026-12-08")).toBe(true);
+    expect(isValidFleetDateKey("2026-02-29")).toBe(false);
+    expect(isValidFleetDateKey("2026-13-01")).toBe(false);
+    expect(isValidFleetDateKey("2026-2-01")).toBe(false);
+  });
+
+  it("uses UTC+02:00 boundaries for a Maputo calendar month", () => {
+    expect(getMaputoMonthRange("2026-12")).toEqual({
+      from: "2026-11-30T22:00:00.000Z",
+      to: "2026-12-31T22:00:00.000Z",
+    });
+  });
+
+  it("rejects malformed month values", () => {
+    expect(() => getMaputoMonthRange("2026-13")).toThrow();
+    expect(() => getMaputoMonthRange("2026-2")).toThrow();
+  });
+});
+
 describe("fleet domain validation", () => {
   it("calculates consumption only between two full-tank fills", () => {
     expect(calculateFuelEfficiency(
