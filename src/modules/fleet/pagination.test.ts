@@ -15,7 +15,7 @@ describe("collectAllPages", () => {
     expect(ranges).toEqual([[0, 499], [500, 999], [1000, 1499]]);
   });
 
-  it("stops without making an unnecessary request for an exact page multiple", async () => {
+  it("handles an exact page multiple with one terminal empty-page request", async () => {
     const all = Array.from({ length: 1_000 }, (_, index) => index);
     const ranges: Array<[number, number]> = [];
 
