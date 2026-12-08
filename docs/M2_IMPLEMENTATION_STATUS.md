@@ -57,9 +57,11 @@ A percentagem representa a cobertura dos critérios acima, não a conclusão do 
 - Corrigida a colisão de versões entre ficheiros M1 e M2: as cinco migrations M2 têm agora versões únicas e sequenciais `20261208001300` a `20261208001700`.
 - `013`: fundação operacional da frota e atribuição financeira; `014`: manutenção e combustível; `015`: incidentes; `016`: ciclo de vida de viaturas/motoristas; `017`: fechos diários persistidos e trilho de auditoria.
 - A migration `017` mantém snapshots imutáveis enquanto fechados e permite reabertura apenas por RPC autorizada, com motivo e evento de auditoria.
-- A base Supabase principal `felyxaphbospeubunieb` continua sem migrations M2 aplicadas. A consulta ao histórico confirmou que a versão aplicada mais recente é `20261207220030`.
+- A base Supabase principal `felyxaphbospeubunieb` continua sem migrations M2 aplicadas. A comparação entre os 7 registos aplicados e os ficheiros do repositório confirmou correspondência exacta de versão e nome para todos os 7 migrations já aplicados; foram corrigidos os nomes de ficheiro da fundação M1, hardening de memberships e índices de chaves estrangeiras para corresponder ao histórico remoto. A versão aplicada mais recente continua a ser `20261207220030`.
 - Existem migrations M1 adicionais no repositório (`20261208000100` a `20261208000600` e `20261208000800` a `20261208001200`) que ainda não constam no histórico do Supabase principal. Devem ser revistas e aplicadas na ordem correcta antes das migrations M2 `013` a `017`.
 - O teste SQL de fecho diário foi ajustado para preparar uma subscrição activa de teste e usar a data corrente de `Africa/Maputo`, porque o controlo de subscrição M1 bloqueia operações da aplicação sem período válido.
+- A função `private.has_fleet_app_access` foi endurecida: verifica primeiro a membership activa e devolve `false` para organizações alheias, sem invocar o gate de subscrição para um utilizador não membro. Isto evita que consultas globais de listas falhem com excepção de autorização ao encontrar linhas de outra organização.
+- O smoke test de frota passou a usar um segundo proprietário numa organização distinta e verifica que uma consulta sem filtro de organização só devolve as viaturas do tenant autenticado.
 - Nenhuma migration foi aplicada à base principal. O frontend não deve ser considerado operacional contra as novas tabelas até a cadeia completa ser validada e aplicada.
 ## Regras
 - Não iniciar cobranças ou desembolsos reais no âmbito M2.
