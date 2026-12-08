@@ -167,3 +167,16 @@ export interface FleetIncident {
   created_at: string;
   updated_at: string;
 }
+
+
+export interface FleetEntityHistory {
+  id: string;
+  organization_id: string;
+  entity_type: "vehicle" | "driver";
+  entity_id: string;
+  action: "created" | "profile_updated" | "status_changed";
+  old_values: Record<string, unknown> | null;
+  new_values: Record<string, unknown> | null;
+  changed_by: string | null;
+  changed_at: string;
+}
