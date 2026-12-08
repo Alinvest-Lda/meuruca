@@ -194,3 +194,28 @@ export function calculateFuelEfficiency(
   }
   return Number(((current.odometer_reading - previous.odometer_reading) / current.litres).toFixed(2));
 }
+
+
+export function validateFleetIncidentInput(input: {
+  occurredAt: string; description: string; locationLabel?: string;
+  evidenceReference?: string;
+}): void {
+  if (!Number.isFinite(Date.parse(input.occurredAt))) {
+    throw new Error("Indique uma data e hora válidas para a ocorrência.");
+  }
+  if (input.description.trim().length < 5 || input.description.trim().length > 3000) {
+    throw new Error("A descrição deve ter entre 5 e 3.000 caracteres.");
+  }
+  if (input.locationLabel && input.locationLabel.trim().length > 240) {
+    throw new Error("A localização não pode exceder 240 caracteres.");
+  }
+  if (input.evidenceReference && input.evidenceReference.trim().length > 500) {
+    throw new Error("A referência da evidência não pode exceder 500 caracteres.");
+  }
+}
+
+export function validateFleetIncidentResolution(status: string, notes: string): void {
+  if ((status === "resolved" || status === "closed") && notes.trim().length < 3) {
+    throw new Error("Registe uma nota de resolução com pelo menos 3 caracteres.");
+  }
+}
