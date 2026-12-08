@@ -24,6 +24,9 @@ import type {
   FleetIncidentStatus,
   FleetIncidentType,
   FleetIncidentSeverity,
+  FleetVehicleStatus,
+  FleetDriverStatus,
+  FleetEntityHistory,
 } from "./types";
 
 function throwIfError(error: { message: string } | null): void {
@@ -562,4 +565,76 @@ export async function updateFleetIncidentStatus(
     .select("id").maybeSingle();
   throwIfError(error);
   if (!data) throw new Error("A ocorrência foi alterada entretanto. Actualize a lista e tente novamente.");
+}
+
+
+export async function updateFleetVehicle(
+  client: SupabaseClient,
+  input: {
+    organizationId: string; vehicleId: string; registrationNumber: string;
+    make?: string; model?: string; manufactureYear?: number | null;
+    vehicleType: FleetVehicleType; ownershipType: FleetOwnershipType;
+    notes?: string; status: FleetVehicleStatus;
+  },
+): Promise<void> {
+  assertOrganizationId(input.organizationId);
+  validateVehicleInput(input);
+  const { data, error } = await client.from("fleet_vehicles").update({
+    registration_number: input.registrationNumber.trim().toUpperCase(),
+    make: input.make?.trim() || null,
+    model: input.model?.trim() || null,
+    manufacture_year: input.manufactureYear ?? null,
+    vehicle_type: input.vehicleType,
+    ownership_type: input.ownershipType,
+    notes: input.notes?.trim() || null,
+    status: input.status,
+  }).eq("id", input.vehicleId).eq("organization_id", input.organizationId)
+    .select("id").maybeSingle();
+  throwIfError(error);
+  if (!data) throw new Error("A viatura não está disponível para actualização.");
+}
+
+export async function updateFleetDriver(
+  client: SupabaseClient,
+  input: {
+    organizationId: string; driverId: string; fullName: string;
+    phone?: string; licenceNumber?: string; licenceExpiry?: string | null;
+    notes?: string; status: FleetDriverStatus;
+  },
+): Promise<void> {
+  assertOrganizationId(input.organizationId);
+  validateDriverInput(input);
+  if (input.licenceExpiry && !/^\\d{4}-\\d{2}-\\d{2}$/.test(input.licenceExpiry)) {
+    throw new Error("A validade da carta deve usar o formato AAAA-MM-DD.");
+  }
+  const { data, error } = await client.from("fleet_drivers").update({
+    full_name: input.fullName.trim(),
+    phone: input.phone?.trim() || null,
+    licence_number: input.licenceNumber?.trim() || null,
+    licence_expiry: input.licenceExpiry || null,
+    notes: input.notes?.trim() || null,
+    status: input.status,
+  }).eq("id", input.driverId).eq("organization_id", input.organizationId)
+    .select("id").maybeSingle();
+  throwIfError(error);
+  if (!data) throw new Error("O motorista não está disponível para actualização.");
+}
+
+export async function listFleetEntityHistory(
+  client: SupabaseClient,
+  organizationId: string,
+  entityType?: FleetEntityHistory["entity_type"],
+  entityId?: string,
+): Promise<FleetEntityHistory[]> {
+  assertOrganizationId(organizationId);
+  return collectAllPages(async (from, to) => {
+    let query = client.from("fleet_entity_history").select("*")
+      .eq("organization_id", organizationId)
+      .order("changed_at", { ascending: false }).order("id", { ascending: false });
+    if (entityType) query = query.eq("entity_type", entityType);
+    if (entityId) query = query.eq("entity_id", entityId);
+    const { data, error } = await query.range(from, to);
+    throwIfError(error);
+    return (data ?? []) as FleetEntityHistory[];
+  });
 }
