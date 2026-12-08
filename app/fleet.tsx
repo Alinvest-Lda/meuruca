@@ -83,7 +83,8 @@ export default function FleetScreen() {
   const [fuelRecords, setFuelRecords] = useState<FleetFuelRecord[]>([]);
   const [incidents, setIncidents] = useState<FleetIncident[]>([]);
   const [entityHistory, setEntityHistory] = useState<FleetEntityHistory[]>([]);
-  const [dailyClosures, setDailyClosures] = useState<FleetDailyClosure[]>([]);\n  const [dailyClosureEvents, setDailyClosureEvents] = useState<FleetDailyClosureEvent[]>([]);
+  const [dailyClosures, setDailyClosures] = useState<FleetDailyClosure[]>([]);
+  const [dailyClosureEvents, setDailyClosureEvents] = useState<FleetDailyClosureEvent[]>([]);
   const [userId, setUserId] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -183,7 +184,12 @@ export default function FleetScreen() {
     setFuelRecords(fuelRows);
     setIncidents(incidentRows);
     setEntityHistory(await listFleetEntityHistory(supabase, organizationId));
-    const [closureRows, closureEventRows] = await Promise.all([\n      listFleetDailyClosures(supabase, organizationId),\n      listFleetDailyClosureEvents(supabase, organizationId),\n    ]);\n    setDailyClosures(closureRows);\n    setDailyClosureEvents(closureEventRows);
+    const [closureRows, closureEventRows] = await Promise.all([
+      listFleetDailyClosures(supabase, organizationId),
+      listFleetDailyClosureEvents(supabase, organizationId),
+    ]);
+    setDailyClosures(closureRows);
+    setDailyClosureEvents(closureEventRows);
   }, [organizationId, reportMonth, showAssignmentHistory]);
 
   useEffect(() => {
