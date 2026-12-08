@@ -129,6 +129,7 @@ declare
   v_posting record;
   v_attribution_id uuid;
   v_manual_id uuid;
+  v_reversal record;
   v_rejected boolean := false;
 begin
   -- C2B collection becomes a confirmed ledger posting, then a fleet income.
@@ -221,6 +222,32 @@ begin
   end;
   if not v_rejected then
     raise exception 'Payment-linked attribution was manually voided without a reversal';
+  end if;
+
+  -- A provider-confirmed reversal after attribution must be reflected by the
+  -- live payment state consumed by the application reports. The original
+  -- attribution remains immutable as an audit record.
+  select * into v_reversal
+  from public.apply_payment_provider_event(
+    'mpesa','evt-m2-fleet-trip-reversed','M2-FLEET-TRIP-001',
+    'SIM-M2-FLEET-TRIP','reversed',650,'EXT-M2-FLEET-TRIP',null
+  );
+  if v_reversal.payment_status <> 'reversed' then
+    raise exception 'Provider reversal did not update the payment state';
+  end if;
+  if not exists (
+    select 1 from public.payment_ledger_reversals r
+    where r.payment_transaction_id = v_payment.payment_transaction_id
+  ) then
+    raise exception 'Provider reversal did not create a compensating ledger journal';
+  end if;
+  if not exists (
+    select 1 from public.fleet_financial_attributions a
+    where a.id = v_attribution_id and a.status = 'confirmed'
+      and a.payment_transaction_id = v_payment.payment_transaction_id
+      and a.amount = 650
+  ) then
+    raise exception 'Original payment attribution was mutated or lost after reversal';
   end if;
 
   insert into public.fleet_financial_attributions(
