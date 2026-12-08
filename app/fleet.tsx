@@ -12,12 +12,13 @@ import {
   createFleetMaintenanceOrder, listFleetMaintenanceOrders, updateFleetMaintenanceStatus,
   createFleetFuelRecord, listFleetFuelRecords,
   createFleetIncident, listFleetIncidents, updateFleetIncidentStatus,
+  updateFleetVehicle, updateFleetDriver, listFleetEntityHistory,
 } from "@/modules/fleet/repository";
 import { calculateFuelEfficiency, summarizeDriverFinancials, summarizeVehicleFinancials } from "@/modules/fleet/domain";
 import type {
   FleetActivity, FleetActivityType, FleetDriver, FleetPurposeCode, FleetVehicle, FleetVehicleAssignment, FleetVehicleType,
   FleetMaintenanceOrder, FleetFuelRecord, FleetFuelType, FleetIncident,
-  FleetIncidentType, FleetIncidentSeverity,
+  FleetIncidentType, FleetIncidentSeverity, FleetVehicleStatus, FleetDriverStatus, FleetEntityHistory,
 } from "@/modules/fleet/types";
 
 type Tab = "vehicles" | "drivers" | "activities" | "maintenance" | "incidents" | "finance";
@@ -72,6 +73,7 @@ export default function FleetScreen() {
   const [maintenanceOrders, setMaintenanceOrders] = useState<FleetMaintenanceOrder[]>([]);
   const [fuelRecords, setFuelRecords] = useState<FleetFuelRecord[]>([]);
   const [incidents, setIncidents] = useState<FleetIncident[]>([]);
+  const [entityHistory, setEntityHistory] = useState<FleetEntityHistory[]>([]);
   const [userId, setUserId] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -87,6 +89,18 @@ export default function FleetScreen() {
   const [driverName, setDriverName] = useState("");
   const [driverPhone, setDriverPhone] = useState("");
   const [licenceNumber, setLicenceNumber] = useState("");
+  const [editVehicleRegistration, setEditVehicleRegistration] = useState("");
+  const [editVehicleMake, setEditVehicleMake] = useState("");
+  const [editVehicleModel, setEditVehicleModel] = useState("");
+  const [editVehicleYear, setEditVehicleYear] = useState("");
+  const [editVehicleStatus, setEditVehicleStatus] = useState<FleetVehicleStatus>("active");
+  const [editVehicleNotes, setEditVehicleNotes] = useState("");
+  const [editDriverName, setEditDriverName] = useState("");
+  const [editDriverPhone, setEditDriverPhone] = useState("");
+  const [editDriverLicence, setEditDriverLicence] = useState("");
+  const [editDriverExpiry, setEditDriverExpiry] = useState("");
+  const [editDriverStatus, setEditDriverStatus] = useState<FleetDriverStatus>("active");
+  const [editDriverNotes, setEditDriverNotes] = useState("");
   const [selectedVehicleId, setSelectedVehicleId] = useState("");
   const [selectedDriverId, setSelectedDriverId] = useState("");
   const [activityType, setActivityType] = useState<FleetActivityType>("trip");
@@ -158,6 +172,7 @@ export default function FleetScreen() {
     setMaintenanceOrders(maintenanceRows);
     setFuelRecords(fuelRows);
     setIncidents(incidentRows);
+    setEntityHistory(await listFleetEntityHistory(supabase, organizationId));
   }, [organizationId, reportMonth, showAssignmentHistory]);
 
   useEffect(() => {
@@ -244,6 +259,45 @@ export default function FleetScreen() {
     setSelectedDriverId(created.id);
     setDriverName(""); setDriverPhone(""); setLicenceNumber("");
   }, "Motorista registado com sucesso.");
+
+  const selectVehicleForEdit = (vehicle: FleetVehicle) => {
+    setSelectedVehicleId(vehicle.id);
+    setEditVehicleRegistration(vehicle.registration_number);
+    setEditVehicleMake(vehicle.make || "");
+    setEditVehicleModel(vehicle.model || "");
+    setEditVehicleYear(vehicle.manufacture_year?.toString() || "");
+    setEditVehicleStatus(vehicle.status);
+    setEditVehicleNotes(vehicle.notes || "");
+  };
+
+  const saveVehicleChanges = () => runSave(async () => {
+    if (!supabase || !organizationId || !selectedVehicleId) throw new Error("Seleccione uma viatura.");
+    const current = vehicles.find((item) => item.id === selectedVehicleId);
+    if (!current) throw new Error("A viatura seleccionada já não existe.");
+    await updateFleetVehicle(supabase, {
+      organizationId, vehicleId: selectedVehicleId,
+      registrationNumber: editVehicleRegistration, make: editVehicleMake, model: editVehicleModel,
+      manufactureYear: editVehicleYear.trim() ? Number(editVehicleYear) : null,
+      vehicleType: current.vehicle_type, ownershipType: current.ownership_type,
+      notes: editVehicleNotes, status: editVehicleStatus,
+    });
+  }, "Dados e estado da viatura actualizados. A alteração ficou no histórico.");
+
+  const selectDriverForEdit = (driver: FleetDriver) => {
+    setSelectedDriverId(driver.id);
+    setEditDriverName(driver.full_name); setEditDriverPhone(driver.phone || "");
+    setEditDriverLicence(driver.licence_number || ""); setEditDriverExpiry(driver.licence_expiry || "");
+    setEditDriverStatus(driver.status); setEditDriverNotes(driver.notes || "");
+  };
+
+  const saveDriverChanges = () => runSave(async () => {
+    if (!supabase || !organizationId || !selectedDriverId) throw new Error("Seleccione um motorista.");
+    await updateFleetDriver(supabase, {
+      organizationId, driverId: selectedDriverId, fullName: editDriverName,
+      phone: editDriverPhone, licenceNumber: editDriverLicence,
+      licenceExpiry: editDriverExpiry || null, notes: editDriverNotes, status: editDriverStatus,
+    });
+  }, "Dados e estado do motorista actualizados. A alteração ficou no histórico.");
 
   const assignDriver = () => runSave(async () => {
     if (!supabase || !organizationId || !userId || !selectedVehicleId || !selectedDriverId) {
@@ -417,6 +471,21 @@ export default function FleetScreen() {
               <Text style={s.itemMeta}>{vehicleTypeLabels[vehicle.vehicle_type]} · {vehicle.status === "active" ? "Activa" : vehicle.status === "maintenance" ? "Em manutenção" : "Inactiva"}</Text>
             </Pressable>
           ))}
+          {selectedVehicleId && vehicles.some((item) => item.id === selectedVehicleId) ? <>
+            <Text style={s.sectionTitle}>Editar viatura seleccionada</Text>
+            <TextInput accessibilityLabel="Matrícula actualizada" placeholder="Matrícula" value={editVehicleRegistration} onChangeText={setEditVehicleRegistration} style={s.input} autoCapitalize="characters" />
+            <View style={s.row}>
+              <TextInput accessibilityLabel="Marca actualizada" placeholder="Marca" value={editVehicleMake} onChangeText={setEditVehicleMake} style={[s.input,s.half]} />
+              <TextInput accessibilityLabel="Modelo actualizado" placeholder="Modelo" value={editVehicleModel} onChangeText={setEditVehicleModel} style={[s.input,s.half]} />
+            </View>
+            <TextInput accessibilityLabel="Ano actualizado" placeholder="Ano de fabrico" value={editVehicleYear} onChangeText={setEditVehicleYear} style={s.input} keyboardType="number-pad" />
+            <TextInput accessibilityLabel="Notas da viatura" placeholder="Notas" value={editVehicleNotes} onChangeText={setEditVehicleNotes} style={s.input} multiline />
+            <Text style={s.fieldLabel}>Estado operacional</Text>
+            <View style={s.chips}>{(["active","maintenance","inactive"] as FleetVehicleStatus[]).map((value) => <Pressable key={value} onPress={() => setEditVehicleStatus(value)} style={[s.chip,editVehicleStatus===value&&s.selectedChip]}><Text style={[s.chipText,editVehicleStatus===value&&s.selectedChipText]}>{value==="active"?"Activa":value==="maintenance"?"Em manutenção":"Inactiva"}</Text></Pressable>)}</View>
+            <Pressable style={s.primary} onPress={saveVehicleChanges} disabled={saving || !editVehicleRegistration.trim()}><Text style={s.primaryText}>Guardar alterações da viatura</Text></Pressable>
+            <Text style={s.sectionTitle}>Histórico da viatura</Text>
+            {entityHistory.filter((item)=>item.entity_type==="vehicle"&&item.entity_id===selectedVehicleId).map((item)=><View key={item.id} style={s.item}><Text style={s.itemTitle}>{item.action==="created"?"Registada":item.action==="status_changed"?"Estado alterado":"Dados actualizados"}</Text><Text style={s.itemMeta}>{new Date(item.changed_at).toLocaleString("pt-MZ")}</Text><Text style={s.itemMeta}>{JSON.stringify(item.new_values || {})}</Text></View>)}
+          </> : null}
           {vehicles.length === 0 ? <Text style={s.empty}>Ainda não existem viaturas registadas.</Text> : null}
         </> : null}
 
@@ -435,6 +504,19 @@ export default function FleetScreen() {
               <Text style={s.itemMeta}>{driver.phone || "Sem telefone"} · {driver.status === "active" ? "Activo" : driver.status === "suspended" ? "Suspenso" : "Inactivo"}</Text>
             </Pressable>
           ))}
+          {selectedDriverId && drivers.some((item) => item.id === selectedDriverId) ? <>
+            <Text style={s.sectionTitle}>Editar motorista seleccionado</Text>
+            <TextInput accessibilityLabel="Nome actualizado" placeholder="Nome completo" value={editDriverName} onChangeText={setEditDriverName} style={s.input} />
+            <TextInput accessibilityLabel="Telefone actualizado" placeholder="Telefone (+258...)" value={editDriverPhone} onChangeText={setEditDriverPhone} style={s.input} keyboardType="phone-pad" />
+            <TextInput accessibilityLabel="Carta actualizada" placeholder="Número da carta" value={editDriverLicence} onChangeText={setEditDriverLicence} style={s.input} />
+            <TextInput accessibilityLabel="Validade da carta" placeholder="Validade da carta (AAAA-MM-DD)" value={editDriverExpiry} onChangeText={setEditDriverExpiry} style={s.input} />
+            <TextInput accessibilityLabel="Notas do motorista" placeholder="Notas" value={editDriverNotes} onChangeText={setEditDriverNotes} style={s.input} multiline />
+            <Text style={s.fieldLabel}>Estado do motorista</Text>
+            <View style={s.chips}>{(["active","inactive","suspended"] as FleetDriverStatus[]).map((value)=><Pressable key={value} onPress={()=>setEditDriverStatus(value)} style={[s.chip,editDriverStatus===value&&s.selectedChip]}><Text style={[s.chipText,editDriverStatus===value&&s.selectedChipText]}>{value==="active"?"Activo":value==="inactive"?"Inactivo":"Suspenso"}</Text></Pressable>)}</View>
+            <Pressable style={s.primary} onPress={saveDriverChanges} disabled={saving||editDriverName.trim().length<2}><Text style={s.primaryText}>Guardar alterações do motorista</Text></Pressable>
+            <Text style={s.sectionTitle}>Histórico do motorista</Text>
+            {entityHistory.filter((item)=>item.entity_type==="driver"&&item.entity_id===selectedDriverId).map((item)=><View key={item.id} style={s.item}><Text style={s.itemTitle}>{item.action==="created"?"Registado":item.action==="status_changed"?"Estado alterado":"Dados actualizados"}</Text><Text style={s.itemMeta}>{new Date(item.changed_at).toLocaleString("pt-MZ")}</Text><Text style={s.itemMeta}>{JSON.stringify(item.new_values || {})}</Text></View>)}
+          </> : null}
           {drivers.length === 0 ? <Text style={s.empty}>Ainda não existem motoristas registados.</Text> : null}
         </> : null}
 
