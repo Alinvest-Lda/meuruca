@@ -12,13 +12,13 @@ import {
   createFleetMaintenanceOrder, listFleetMaintenanceOrders, updateFleetMaintenanceStatus,
   createFleetFuelRecord, listFleetFuelRecords,
   createFleetIncident, listFleetIncidents, updateFleetIncidentStatus,
-  updateFleetVehicle, updateFleetDriver, listFleetEntityHistory,
+  updateFleetVehicle, updateFleetDriver, listFleetEntityHistory,\n  listFleetDailyClosures, closeFleetDailyClosure, reopenFleetDailyClosure,
 } from "@/modules/fleet/repository";
 import { analyzeFleetOperationalDiscrepancies, calculateFuelEfficiency, getMaputoMonthRange, isValidFleetDateKey, summarizeDriverFinancials, summarizeVehicleFinancials } from "@/modules/fleet/domain";
 import type {
   FleetActivity, FleetActivityType, FleetDriver, FleetPurposeCode, FleetVehicle, FleetVehicleAssignment, FleetVehicleType,
   FleetMaintenanceOrder, FleetFuelRecord, FleetFuelType, FleetIncident,
-  FleetIncidentType, FleetIncidentSeverity, FleetVehicleStatus, FleetDriverStatus, FleetEntityHistory,
+  FleetIncidentType, FleetIncidentSeverity, FleetVehicleStatus, FleetDriverStatus, FleetEntityHistory, FleetDailyClosure,
 } from "@/modules/fleet/types";
 
 type Tab = "vehicles" | "drivers" | "activities" | "maintenance" | "incidents" | "finance" | "daily";
@@ -81,7 +81,7 @@ export default function FleetScreen() {
   const [maintenanceOrders, setMaintenanceOrders] = useState<FleetMaintenanceOrder[]>([]);
   const [fuelRecords, setFuelRecords] = useState<FleetFuelRecord[]>([]);
   const [incidents, setIncidents] = useState<FleetIncident[]>([]);
-  const [entityHistory, setEntityHistory] = useState<FleetEntityHistory[]>([]);
+  const [entityHistory, setEntityHistory] = useState<FleetEntityHistory[]>([]);\n  const [dailyClosures, setDailyClosures] = useState<FleetDailyClosure[]>([]);
   const [userId, setUserId] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -155,7 +155,7 @@ export default function FleetScreen() {
   const [incidentEvidence, setIncidentEvidence] = useState("");
   const [incidentResolutionById, setIncidentResolutionById] = useState<Record<string, string>>({});
   const [dailyReportDate, setDailyReportDate] = useState(() => localDateKey(new Date().toISOString()));
-  const [reportMonth, setReportMonth] = useState(() => dailyReportDate.slice(0, 7));
+  const [reportMonth, setReportMonth] = useState(() => dailyReportDate.slice(0, 7));\n  const [dailyCloseNotes, setDailyCloseNotes] = useState("");\n  const [dailyReopenReason, setDailyReopenReason] = useState("");
 
   const reload = useCallback(async () => {
     if (!supabase || !organizationId) return;
@@ -178,7 +178,7 @@ export default function FleetScreen() {
     setMaintenanceOrders(maintenanceRows);
     setFuelRecords(fuelRows);
     setIncidents(incidentRows);
-    setEntityHistory(await listFleetEntityHistory(supabase, organizationId));
+    setEntityHistory(await listFleetEntityHistory(supabase, organizationId));\n    setDailyClosures(await listFleetDailyClosures(supabase, organizationId));
   }, [organizationId, reportMonth, showAssignmentHistory]);
 
   useEffect(() => {
@@ -416,6 +416,51 @@ export default function FleetScreen() {
     setOdometerEndByActivity((current) => ({ ...current, [activityId]: "" }));
   }, "Actividade concluída.");
 
+  const confirmDailyClose = () => runSave(async () => {
+    if (!supabase || !organizationId) throw new Error("A sessão ou organização não está disponível.");
+    if (!isValidFleetDateKey(dailyReportDate)) throw new Error("Corrija a data antes de confirmar o fecho.");
+    const summary = {
+      close_date: dailyReportDate,
+      timezone: "Africa/Maputo",
+      active_vehicle_count: dailyReport.activeVehicleCount,
+      activities_started: dailyReport.activitiesStarted.length,
+      activities_completed: dailyReport.activitiesCompleted.length,
+      pending_activities_count: dailyReport.pendingActivities.length,
+      confirmed_income_mzn: dailyReport.incomeMzn,
+      confirmed_expense_mzn: dailyReport.expenseMzn,
+      net_operational_mzn: dailyReport.netMzn,
+      eligible_financial_movements: dailyReport.dailyMovements.length,
+      known_mileage_km: dailyReport.knownMileage,
+      completed_without_full_odometer: dailyReport.mileageMissing.length,
+      fuel_records_count: dailyReport.dailyFuel.length,
+      fuel_total_mzn: dailyReport.dailyFuel.reduce((sum, item) => sum + Number(item.total_amount), 0),
+      maintenance_orders_count: dailyReport.dailyMaintenance.length,
+      maintenance_total_mzn: dailyReport.dailyMaintenance.reduce((sum, item) => sum + Number(item.cost_amount), 0),
+      open_incidents_backlog: dailyReport.openIncidents.length,
+      high_or_critical_incidents_backlog: dailyReport.openIncidents.filter((item) => item.severity === "critical" || item.severity === "high").length,
+      backlog_scope: "Current fleet backlog at the moment of close, not restricted to close_date",
+      discrepancy_scope: "Fleet-wide discrepancies from currently loaded records, not restricted to close_date",
+      discrepancy_count: operationalDiscrepancies.length,
+    };
+    await closeFleetDailyClosure(supabase, {
+      organizationId, closeDate: dailyReportDate, summary,
+      discrepancySnapshot: operationalDiscrepancies.map((item) => ({
+        code: item.code, severity: item.severity, message: item.message,
+        vehicle_id: item.vehicleId || null,
+      })),
+      notes: dailyCloseNotes,
+    });
+    setDailyCloseNotes("");
+  }, "Fecho diário confirmado e guardado com snapshot e trilho de auditoria.");
+
+  const reopenDailyClose = (closureId: string) => runSave(async () => {
+    if (!supabase || !organizationId) throw new Error("A sessão ou organização não está disponível.");
+    await reopenFleetDailyClosure(supabase, {
+      organizationId, closureId, reason: dailyReopenReason,
+    });
+    setDailyReopenReason("");
+  }, "Fecho reaberto. A próxima confirmação criará uma nova versão auditada.");
+
   const driverSummaries = useMemo(() => {
     const { from, to } = getMonthRange(reportMonth);
     return summarizeDriverFinancials(financial, from, to);
@@ -437,7 +482,7 @@ export default function FleetScreen() {
     return { activitiesStarted, activitiesCompleted, dailyMovements, incomeMzn, expenseMzn, netMzn: incomeMzn - expenseMzn, dailyFuel, dailyMaintenance, openIncidents, pendingActivities, knownMileage, mileageMissing, activeVehicleCount: activeVehicles.size };
   }, [activities, financial, fuelRecords, incidents, maintenanceOrders, dailyReportDate]);
 
-  const operationalDiscrepancies = useMemo(() => analyzeFleetOperationalDiscrepancies({
+  const selectedDailyClosure = dailyClosures.find((item) => item.close_date === dailyReportDate);\n\n  const operationalDiscrepancies = useMemo(() => analyzeFleetOperationalDiscrepancies({
     activities, fuelRecords, maintenanceOrders, financialRecords: financial,
   }), [activities, fuelRecords, maintenanceOrders, financial]);
 
@@ -768,6 +813,31 @@ export default function FleetScreen() {
             <Text style={s.itemMeta}>Ordens de manutenção abertas no dia: {dailyReport.dailyMaintenance.length}</Text><Text style={s.itemTitle}>{money.format(dailyReport.dailyMaintenance.reduce((sum, item) => sum + Number(item.cost_amount), 0))}</Text>
             <Text style={s.itemMeta}>Estes custos não são adicionados automaticamente às despesas financeiras acima.</Text>
           </View>
+          <Text style={s.sectionTitle}>Confirmação do fecho</Text>
+          {selectedDailyClosure?.status === "closed" ? <>
+            <View style={s.item}>
+              <Text style={s.itemTitle}>Dia fechado</Text>
+              <Text style={s.itemMeta}>Confirmado em {new Date(selectedDailyClosure.closed_at).toLocaleString("pt-MZ")}</Text>
+              <Text style={s.itemMeta}>O snapshot guardado não pode ser substituído sem reabertura autorizada.</Text>
+              {selectedDailyClosure.notes ? <Text style={s.itemMeta}>Observações: {selectedDailyClosure.notes}</Text> : null}
+            </View>
+            <TextInput accessibilityLabel="Motivo para reabrir o fecho" placeholder="Motivo obrigatório para reabrir" value={dailyReopenReason} onChangeText={setDailyReopenReason} style={s.input} />
+            <Pressable disabled={saving || dailyReopenReason.trim().length < 3} onPress={() => reopenDailyClose(selectedDailyClosure.id)} style={[s.button, (saving || dailyReopenReason.trim().length < 3) && s.disabled]}><Text style={s.buttonText}>Reabrir dia com motivo</Text></Pressable>
+          </> : <>
+            {selectedDailyClosure?.status === "reopened" ? <View style={s.item}>
+              <Text style={s.itemTitle}>Fecho reaberto</Text>
+              <Text style={s.itemMeta}>Motivo: {selectedDailyClosure.reopen_reason}</Text>
+            </View> : <Text style={s.body}>Este dia ainda não tem um fecho confirmado.</Text>}
+            <TextInput accessibilityLabel="Observações do fecho diário" placeholder="Observações do responsável (opcional)" value={dailyCloseNotes} onChangeText={setDailyCloseNotes} style={s.input} multiline />
+            <Pressable disabled={saving || !isValidFleetDateKey(dailyReportDate)} onPress={confirmDailyClose} style={[s.button, (saving || !isValidFleetDateKey(dailyReportDate)) && s.disabled]}><Text style={s.buttonText}>{selectedDailyClosure?.status === "reopened" ? "Confirmar novo fecho" : "Confirmar e guardar fecho"}</Text></Pressable>
+          </>}
+          <Text style={s.sectionTitle}>Histórico de fechos</Text>
+          {dailyClosures.slice(0, 30).map((closure) => <View key={closure.id} style={s.item}>
+            <Text style={s.itemTitle}>{closure.close_date} · {closure.status === "closed" ? "Fechado" : "Reaberto"}</Text>
+            <Text style={s.itemMeta}>Receitas {money.format(Number(closure.summary.confirmed_income_mzn || 0))} · Despesas {money.format(Number(closure.summary.confirmed_expense_mzn || 0))}</Text>
+            <Text style={s.itemMeta}>Confirmado em {new Date(closure.closed_at).toLocaleString("pt-MZ")}</Text>
+          </View>)}
+          {dailyClosures.length === 0 ? <Text style={s.empty}>Ainda não existem fechos diários guardados.</Text> : null}
           <Text style={s.sectionTitle}>Divergências da frota</Text>
           <Text style={s.body}>Verificações sobre os registos actualmente carregados; não se limitam à data seleccionada.</Text>
           <View style={s.item}>
