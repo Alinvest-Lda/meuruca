@@ -53,9 +53,14 @@ A percentagem representa a cobertura dos critérios acima, não a conclusão do 
 6. Testes RLS por papel e organização, execução dos smoke SQL em ambiente descartável e testes integrados.
 7. Confirmar a aplicação das migrations M2 apenas em ambiente de desenvolvimento; não aplicar em produção nesta fase.
 
-## Migration M2 adicional\n- `20261208001100_m2_daily_closures.sql`: cria snapshots de fecho diário e eventos de auditoria; leitura restrita a gestores autorizados; escrita apenas por RPCs de fecho/reabertura. Não aplicada nem validada em base de dados.\n\n## Dependências de ambiente
-A base Supabase principal `felyxaphbospeubunieb` está activa. As migrations M2 `20261208000700`, `20261208000800`, `20261208000900` e `20261208001000` ainda não foram aplicadas. A última cria o histórico de ciclo de vida de viaturas e motoristas. A última cria o registo de incidentes. A migration `20261208000800` teve a delimitação SQL das funções corrigida. O frontend publicado não deve ser considerado operacional contra estas tabelas até as migrations serem validadas e aplicadas num ambiente apropriado.
-
+## Sequência de migrations e dependências
+- Corrigida a colisão de versões entre ficheiros M1 e M2: as cinco migrations M2 têm agora versões únicas e sequenciais `20261208001300` a `20261208001700`.
+- `013`: fundação operacional da frota e atribuição financeira; `014`: manutenção e combustível; `015`: incidentes; `016`: ciclo de vida de viaturas/motoristas; `017`: fechos diários persistidos e trilho de auditoria.
+- A migration `017` mantém snapshots imutáveis enquanto fechados e permite reabertura apenas por RPC autorizada, com motivo e evento de auditoria.
+- A base Supabase principal `felyxaphbospeubunieb` continua sem migrations M2 aplicadas. A consulta ao histórico confirmou que a versão aplicada mais recente é `20261207220030`.
+- Existem migrations M1 adicionais no repositório, de `20261208000100` a `20261208001200`, que ainda não constam no histórico do Supabase principal. Devem ser revistas e aplicadas na ordem correcta antes das migrations M2 `013` a `017`.
+- O teste SQL de fecho diário foi ajustado para preparar uma subscrição activa de teste e usar a data corrente de `Africa/Maputo`, porque o controlo de subscrição M1 bloqueia operações da aplicação sem período válido.
+- Nenhuma migration foi aplicada à base principal. O frontend não deve ser considerado operacional contra as novas tabelas até a cadeia completa ser validada e aplicada.
 ## Regras
 - Não iniciar cobranças ou desembolsos reais no âmbito M2.
 - Não substituir lançamentos contabilísticos por simples registos operacionais.
