@@ -101,6 +101,27 @@ begin
     raise exception 'Successful provider result was not applied';
   end if;
 
+  -- A late/stale pending event with a new provider event ID must not reopen
+  -- a payment that has already reached succeeded.
+  v_rejected := false;
+  begin
+    perform * from public.apply_payment_provider_event(
+      'mpesa','evt-m1-stale-pending','M1-PROVIDER-EVENT-TEST',
+      'SIM-M1-PROVIDER-001','pending',500,'EXT-M1-001',null
+    );
+  exception when others then v_rejected := true;
+  end;
+  if not v_rejected then
+    raise exception 'A stale pending provider event reopened a succeeded payment';
+  end if;
+
+  if not exists (
+    select 1 from public.payment_transactions
+    where id = v_request.payment_transaction_id and status = 'succeeded'
+  ) then
+    raise exception 'Rejected stale provider event changed the payment status';
+  end if;
+
   select count(*) into v_event_count
   from public.payment_provider_events
   where payment_transaction_id = v_request.payment_transaction_id;
