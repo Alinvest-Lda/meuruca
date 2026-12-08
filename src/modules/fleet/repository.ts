@@ -20,6 +20,10 @@ import type {
   FleetMaintenanceOrder,
   FleetFuelRecord,
   FleetFuelType,
+  FleetIncident,
+  FleetIncidentStatus,
+  FleetIncidentType,
+  FleetIncidentSeverity,
 } from "./types";
 
 function throwIfError(error: { message: string } | null): void {
@@ -466,4 +470,96 @@ export async function createFleetFuelRecord(
   throwIfError(error);
   if (!data) throw new Error("Não foi possível registar o abastecimento.");
   return data as FleetFuelRecord;
+}
+
+
+export async function listFleetIncidents(
+  client: SupabaseClient, organizationId: string, vehicleId?: string,
+): Promise<FleetIncident[]> {
+  assertOrganizationId(organizationId);
+  return collectAllPages(async (from, to) => {
+    let query = client.from("fleet_incidents").select("*")
+      .eq("organization_id", organizationId)
+      .order("occurred_at", { ascending: false }).order("id", { ascending: false });
+    if (vehicleId) query = query.eq("vehicle_id", vehicleId);
+    const { data, error } = await query.range(from, to);
+    throwIfError(error);
+    return (data ?? []) as FleetIncident[];
+  });
+}
+
+export async function createFleetIncident(
+  client: SupabaseClient,
+  input: {
+    organizationId: string; vehicleId: string; driverId?: string | null;
+    incidentType: FleetIncidentType; severity: FleetIncidentSeverity;
+    occurredAt: string; locationLabel?: string; description: string;
+    peopleInvolved?: string; evidenceReference?: string; reportedBy: string;
+  },
+): Promise<FleetIncident> {
+  assertOrganizationId(input.organizationId);
+  if (!input.vehicleId) throw new Error("Seleccione a viatura associada à ocorrência.");
+  if (!Number.isFinite(Date.parse(input.occurredAt))) throw new Error("Indique uma data e hora válidas.");
+  if (input.description.trim().length < 5 || input.description.trim().length > 3000) {
+    throw new Error("A descrição deve ter entre 5 e 3.000 caracteres.");
+  }
+  if (input.locationLabel && input.locationLabel.trim().length > 240) {
+    throw new Error("A localização não pode exceder 240 caracteres.");
+  }
+  if (input.evidenceReference && input.evidenceReference.trim().length > 500) {
+    throw new Error("A referência da evidência não pode exceder 500 caracteres.");
+  }
+  const { data, error } = await client.from("fleet_incidents").insert({
+    organization_id: input.organizationId,
+    vehicle_id: input.vehicleId,
+    driver_id: input.driverId || null,
+    incident_type: input.incidentType,
+    severity: input.severity,
+    occurred_at: input.occurredAt,
+    location_label: input.locationLabel?.trim() || null,
+    description: input.description.trim(),
+    people_involved: input.peopleInvolved?.trim() || null,
+    evidence_reference: input.evidenceReference?.trim() || null,
+    reported_by: input.reportedBy,
+  }).select("*").single();
+  throwIfError(error);
+  if (!data) throw new Error("Não foi possível registar a ocorrência.");
+  return data as FleetIncident;
+}
+
+export async function updateFleetIncidentStatus(
+  client: SupabaseClient,
+  input: { organizationId: string; incidentId: string; status: FleetIncidentStatus; resolutionNotes?: string },
+): Promise<void> {
+  assertOrganizationId(input.organizationId);
+  if (input.status === "resolved" || input.status === "closed") {
+    if ((input.resolutionNotes ?? "").trim().length < 3) {
+      throw new Error("Registe uma nota de resolução com pelo menos 3 caracteres.");
+    }
+  }
+  const { data: current, error: readError } = await client.from("fleet_incidents")
+    .select("status").eq("id", input.incidentId)
+    .eq("organization_id", input.organizationId).maybeSingle();
+  throwIfError(readError);
+  if (!current) throw new Error("A ocorrência não está disponível.");
+  const allowed: Record<string, string[]> = {
+    reported: ["investigating", "resolved"],
+    investigating: ["resolved"],
+    resolved: ["closed"],
+    closed: [],
+  };
+  if (!allowed[current.status]?.includes(input.status)) {
+    throw new Error("A transição de estado da ocorrência não é permitida.");
+  }
+  const patch: Record<string, string> = { status: input.status };
+  if (input.status === "resolved" || input.status === "closed") {
+    patch.resolution_notes = input.resolutionNotes!.trim();
+    patch.resolved_at = new Date().toISOString();
+  }
+  const { data, error } = await client.from("fleet_incidents")
+    .update(patch).eq("id", input.incidentId)
+    .eq("organization_id", input.organizationId).eq("status", current.status)
+    .select("id").maybeSingle();
+  throwIfError(error);
+  if (!data) throw new Error("A ocorrência foi alterada entretanto. Actualize a lista e tente novamente.");
 }
