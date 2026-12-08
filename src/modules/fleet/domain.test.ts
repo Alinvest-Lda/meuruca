@@ -13,6 +13,7 @@ import {
   validateFleetIncidentResolution,
   validateFleetVehicleStatusTransition,
   validateFleetDriverStatusTransition,
+  analyzeFleetOperationalDiscrepancies,
 } from "./domain";
 import type { FleetFinancialAttribution } from "./types";
 
@@ -209,5 +210,60 @@ describe("fleet entity lifecycle transitions", () => {
     expect(() => validateFleetDriverStatusTransition("active","suspended")).not.toThrow();
     expect(() => validateFleetDriverStatusTransition("suspended","active")).not.toThrow();
     expect(() => validateFleetDriverStatusTransition("inactive","suspended")).not.toThrow();
+  });
+});
+
+
+describe("fleet operational discrepancy analysis", () => {
+  it("detects odometer regression across activities and fuel records", () => {
+    const activity = {
+      id: "a1", organization_id: "org", vehicle_id: "v1", driver_id: null,
+      activity_type: "trip", status: "completed",
+      started_at: "2026-12-01T08:00:00.000Z", completed_at: "2026-12-01T10:00:00.000Z",
+      origin_label: null, destination_label: null, external_reference: null, notes: null,
+      odometer_start: 1000, odometer_end: 1050,
+    } as const;
+    const fuel = {
+      id: "f1", organization_id: "org", vehicle_id: "v1", driver_id: null,
+      filled_at: "2026-12-01T11:00:00.000Z", odometer_reading: 1030,
+      fuel_type: "diesel", litres: 30, unit_price: 90, total_amount: 2700,
+      station_name: null, is_full_tank: true, receipt_reference: null, notes: null,
+      created_at: "2026-12-01T11:00:00.000Z",
+    } as const;
+    const issues = analyzeFleetOperationalDiscrepancies({
+      activities: [activity], fuelRecords: [fuel], maintenanceOrders: [], financialRecords: [],
+    });
+    expect(issues).toHaveLength(1);
+    expect(issues[0].code).toBe("odometer_regression");
+    expect(issues[0].severity).toBe("error");
+  });
+
+  it("flags completed activities missing odometer and unlinked financial records", () => {
+    const activity = {
+      id: "a2", organization_id: "org", vehicle_id: "v1", driver_id: null,
+      activity_type: "trip", status: "completed", started_at: null, completed_at: null,
+      origin_label: null, destination_label: null, external_reference: null, notes: null,
+      odometer_start: null, odometer_end: null,
+    } as const;
+    const issues = analyzeFleetOperationalDiscrepancies({
+      activities: [activity], fuelRecords: [], maintenanceOrders: [],
+      financialRecords: [{ ...base, activity_id: null }],
+    });
+    expect(issues.map((issue) => issue.code)).toEqual([
+      "activity_missing_odometer", "financial_without_activity",
+    ]);
+    expect(issues.every((issue) => issue.severity === "warning")).toBe(true);
+  });
+
+  it("does not count voided records or settled electronic payments as discrepancies", () => {
+    const settled = {
+      ...base, source_type: "payment" as const, payment_transaction_id: "p1",
+      payment_status: "succeeded" as const, activity_id: "a1",
+    };
+    const voided = { ...base, id: "void", status: "voided" as const, activity_id: null };
+    expect(analyzeFleetOperationalDiscrepancies({
+      activities: [], fuelRecords: [], maintenanceOrders: [],
+      financialRecords: [settled, voided],
+    })).toEqual([]);
   });
 });
