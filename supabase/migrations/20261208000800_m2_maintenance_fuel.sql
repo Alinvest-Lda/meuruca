@@ -36,7 +36,7 @@ create or replace function public.guard_fleet_maintenance_transition()
 returns trigger
 language plpgsql
 set search_path = ''
-as $
+as $$
 begin
   if old.status in ('completed','cancelled') then
     raise exception 'Closed maintenance orders cannot be changed';
@@ -56,7 +56,7 @@ begin
   new.updated_at := now();
   return new;
 end;
-$;
+$$;
 revoke all on function public.guard_fleet_maintenance_transition() from public, anon, authenticated;
 create trigger fleet_maintenance_status_guard
   before update on public.fleet_maintenance_orders
@@ -93,7 +93,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare
   v_vehicle_org uuid;
   v_last_odometer numeric(12,1);
@@ -112,7 +112,7 @@ begin
   end if;
   return new;
 end;
-$;
+$$;
 revoke all on function public.validate_fleet_fuel_odometer() from public, anon, authenticated;
 create trigger fleet_fuel_odometer_guard
   before insert on public.fleet_fuel_records
