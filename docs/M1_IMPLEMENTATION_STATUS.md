@@ -76,7 +76,7 @@ Project ref: `felyxaphbospeubunieb`.
 - Execução `47947134089`: `npm install`, typecheck, Jest e build Web concluídos com sucesso no bloco de hardening anterior; esta execução antecede a migration de backfill e a actualização do teste de provisionamento.
 - Execução `47948011235`: `npm install`, typecheck, Jest e build Web concluídos com sucesso, validando o bloco de backfill e hardening do actor de pagamento, mas antecede a migration de estorno contabilístico.
 - Execução `47948608324`: CI do bloco de estorno contabilístico pendente no último levantamento; ainda não há validação automatizada do HEAD.
-- O HEAD recebeu depois a integração do gate de subscrição nas políticas RLS e o teste SQL correspondente; a execução CI específica do HEAD mais recente deve ser confirmada. Os testes SQL continuam fora do workflow Node e não foram executados.
+- O commit `f7c7f9c` (HEAD antes da actualização do plano de milestones) tem execução CI `47958130002` concluída com sucesso: `npm install`, typecheck, Jest e build Web. Os testes SQL continuam fora do workflow Node e não foram executados.
 - O CI reportou 40 vulnerabilidades transitivas (34 moderate e 6 high) numa instalação anterior. Analisar a árvore de dependências antes de actualizar; não executar `npm audit fix --force` sem revisão de compatibilidade.
 - O preview Vercel READY conhecido é do commit `358b376`, não representa os commits mais recentes.
 - Auth/onboarding ainda precisam de validação end-to-end com variáveis configuradas e utilizador de teste.
@@ -89,9 +89,9 @@ Project ref: `felyxaphbospeubunieb`.
 ## Segurança e operação
 - Nunca colocar service-role, tokens ou credenciais M-Pesa no cliente.
 - Não activar pagamentos reais antes de confirmar credenciais, endpoints C2B/B2C, limites, callbacks, reconciliação e autorização de produção.
-- Não integrar na `main` nem publicar em produção sem validação e aprovação explícita do M1.
+- A integração na `main` pode ocorrer por blocos com CI verde e revisão; a publicação em produção continua condicionada à configuração do ambiente e aos critérios de release. O M1 passa a ser o marco FINAL de validação integrada, não um bloqueio para todo o desenvolvimento anterior.
 
-## Próximos blocos de fecho
+## Pendências para os milestones seguintes e fecho final
 1. Obter CI verde no código mais recente, incluindo os testes.
 2. Aplicar a migration de pagamentos numa base de desenvolvimento e validar transições permitidas/proibidas.
 3. Executar o smoke SQL numa base descartável e corrigir eventuais falhas.
