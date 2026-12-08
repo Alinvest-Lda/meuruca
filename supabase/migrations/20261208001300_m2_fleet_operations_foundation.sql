@@ -87,6 +87,43 @@ create unique index fleet_one_active_vehicle_per_driver
 create index fleet_assignments_org_started_idx
   on public.fleet_vehicle_assignments(organization_id, started_at desc);
 
+-- Assignment history is append-only: an active assignment may be closed once,
+-- but its identity and original start time cannot be rewritten or reactivated.
+create or replace function public.guard_fleet_assignment_transition()
+returns trigger
+language plpgsql
+set search_path = ''
+as $
+begin
+  if new.id is distinct from old.id
+     or new.organization_id is distinct from old.organization_id
+     or new.vehicle_id is distinct from old.vehicle_id
+     or new.driver_id is distinct from old.driver_id
+     or new.assignment_type is distinct from old.assignment_type
+     or new.started_at is distinct from old.started_at
+     or new.created_by is distinct from old.created_by
+     or new.created_at is distinct from old.created_at then
+    raise exception 'Assignment identity and start details are immutable';
+  end if;
+
+  if old.status <> 'active' or new.status <> 'closed' then
+    raise exception 'An active assignment may be closed once; closed assignments are immutable';
+  end if;
+
+  if new.ended_at is null then
+    new.ended_at := now();
+  end if;
+  if new.ended_at < old.started_at then
+    raise exception 'Assignment end cannot precede its start';
+  end if;
+  return new;
+end;
+$;
+revoke all on function public.guard_fleet_assignment_transition() from public,anon,authenticated;
+create trigger fleet_assignment_transition_guard
+  before update on public.fleet_vehicle_assignments
+  for each row execute function public.guard_fleet_assignment_transition();
+
 create table public.fleet_activities (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null references public.organizations(id) on delete restrict,
