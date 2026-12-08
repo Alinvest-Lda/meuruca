@@ -49,7 +49,7 @@ A percentagem representa a cobertura dos critérios acima, não a conclusão do 
 2. Incidentes: validar migration, transições, isolamento por organização e política RLS; anexos binários ainda dependem de configuração de Storage e política própria (por agora existe referência textual de evidência).
 3. Ciclo de vida de viaturas e motoristas: validar migration, RLS do histórico e smoke SQL; acrescentar gestão de documentos e alertas de validade da carta.
 4. Actividades: calendário com data/hora programada, validação de odómetro sequencial e regras adicionais de alteração após início.
-5. Fecho operacional diário: validação dos limites temporais e fuso horário, divergências entre odómetros e registos, fecho persistido/imprimível e relatórios históricos/exportáveis.
+5. Fecho operacional diário: validar limites temporais e fuso horário; refinar regras para divergências legítimas e eventos com a mesma hora; criar fecho persistido/imprimível e relatórios históricos/exportáveis.
 6. Testes RLS por papel e organização, execução dos smoke SQL em ambiente descartável e testes integrados.
 7. Confirmar a aplicação das migrations M2 apenas em ambiente de desenvolvimento; não aplicar em produção nesta fase.
 
