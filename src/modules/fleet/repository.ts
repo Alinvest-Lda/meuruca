@@ -17,6 +17,9 @@ import type {
   FleetVehicle,
   FleetVehicleType,
   FleetOwnershipType,
+  FleetMaintenanceOrder,
+  FleetFuelRecord,
+  FleetFuelType,
 } from "./types";
 
 function throwIfError(error: { message: string } | null): void {
@@ -335,4 +338,132 @@ export async function cancelFleetActivity(
     .maybeSingle();
   throwIfError(error);
   if (!data) throw new Error("A actividade foi alterada entretanto. Actualize a lista e tente novamente.");
+}
+
+export async function listFleetMaintenanceOrders(
+  client: SupabaseClient, organizationId: string, vehicleId?: string,
+): Promise<FleetMaintenanceOrder[]> {
+  assertOrganizationId(organizationId);
+  return collectAllPages(async (from, to) => {
+    let query = client.from("fleet_maintenance_orders").select("*")
+      .eq("organization_id", organizationId)
+      .order("created_at", { ascending: false }).order("id", { ascending: false });
+    if (vehicleId) query = query.eq("vehicle_id", vehicleId);
+    const { data, error } = await query.range(from, to);
+    throwIfError(error);
+    return (data ?? []) as FleetMaintenanceOrder[];
+  });
+}
+
+export async function createFleetMaintenanceOrder(
+  client: SupabaseClient,
+  input: {
+    organizationId: string; vehicleId: string;
+    orderType: FleetMaintenanceOrder["order_type"]; title: string;
+    description?: string; supplierName?: string; odometerReading?: number | null;
+    scheduledDate?: string | null; costAmount?: number;
+    nextServiceOdometer?: number | null; nextServiceDate?: string | null;
+    createdBy: string;
+  },
+): Promise<FleetMaintenanceOrder> {
+  assertOrganizationId(input.organizationId);
+  if (input.title.trim().length < 3 || input.title.trim().length > 180) {
+    throw new Error("A descrição da intervenção deve ter entre 3 e 180 caracteres.");
+  }
+  if (!Number.isFinite(input.costAmount ?? 0) || (input.costAmount ?? 0) < 0) {
+    throw new Error("O custo deve ser igual ou superior a zero.");
+  }
+  for (const [label, value] of [["quilometragem", input.odometerReading], ["próxima revisão", input.nextServiceOdometer]] as const) {
+    if (value != null && (!Number.isFinite(value) || value < 0)) {
+      throw new Error(`A ${label} deve ser igual ou superior a zero.`);
+    }
+  }
+  if (input.odometerReading != null && input.nextServiceOdometer != null
+      && input.nextServiceOdometer < input.odometerReading) {
+    throw new Error("A próxima revisão não pode ter uma quilometragem inferior à actual.");
+  }
+  const { data, error } = await client.from("fleet_maintenance_orders").insert({
+    organization_id: input.organizationId, vehicle_id: input.vehicleId,
+    order_type: input.orderType, title: input.title.trim(),
+    description: input.description?.trim() || null,
+    supplier_name: input.supplierName?.trim() || null,
+    odometer_reading: input.odometerReading ?? null,
+    scheduled_date: input.scheduledDate || null,
+    cost_amount: input.costAmount ?? 0,
+    next_service_odometer: input.nextServiceOdometer ?? null,
+    next_service_date: input.nextServiceDate || null,
+    created_by: input.createdBy,
+  }).select("*").single();
+  throwIfError(error);
+  if (!data) throw new Error("Não foi possível registar a ordem de manutenção.");
+  return data as FleetMaintenanceOrder;
+}
+
+export async function updateFleetMaintenanceStatus(
+  client: SupabaseClient,
+  input: { organizationId: string; orderId: string; status: FleetMaintenanceOrder["status"] },
+): Promise<void> {
+  assertOrganizationId(input.organizationId);
+  const patch = input.status === "in_progress"
+    ? { status: input.status, opened_at: new Date().toISOString() }
+    : input.status === "completed"
+      ? { status: input.status, completed_at: new Date().toISOString() }
+      : { status: input.status };
+  const { data, error } = await client.from("fleet_maintenance_orders")
+    .update(patch).eq("id", input.orderId).eq("organization_id", input.organizationId)
+    .in("status", ["planned", "in_progress"]).select("id").maybeSingle();
+  throwIfError(error);
+  if (!data) throw new Error("A ordem já foi encerrada ou não está disponível.");
+}
+
+export async function listFleetFuelRecords(
+  client: SupabaseClient, organizationId: string, vehicleId?: string,
+): Promise<FleetFuelRecord[]> {
+  assertOrganizationId(organizationId);
+  return collectAllPages(async (from, to) => {
+    let query = client.from("fleet_fuel_records").select("*")
+      .eq("organization_id", organizationId)
+      .order("filled_at", { ascending: false }).order("id", { ascending: false });
+    if (vehicleId) query = query.eq("vehicle_id", vehicleId);
+    const { data, error } = await query.range(from, to);
+    throwIfError(error);
+    return (data ?? []) as FleetFuelRecord[];
+  });
+}
+
+export async function createFleetFuelRecord(
+  client: SupabaseClient,
+  input: {
+    organizationId: string; vehicleId: string; driverId?: string | null;
+    filledAt?: string; odometerReading: number; fuelType: FleetFuelType;
+    litres: number; unitPrice: number; stationName?: string;
+    isFullTank?: boolean; receiptReference?: string; notes?: string; createdBy: string;
+  },
+): Promise<FleetFuelRecord> {
+  assertOrganizationId(input.organizationId);
+  if (!Number.isFinite(input.odometerReading) || input.odometerReading < 0) {
+    throw new Error("O odómetro deve ser igual ou superior a zero.");
+  }
+  if (!Number.isFinite(input.litres) || input.litres <= 0 || input.litres > 10000) {
+    throw new Error("A quantidade deve ser superior a zero e não exceder 10.000 litros.");
+  }
+  if (!Number.isFinite(input.unitPrice) || input.unitPrice <= 0) {
+    throw new Error("O preço por litro/unidade deve ser superior a zero.");
+  }
+  if (input.filledAt && !Number.isFinite(Date.parse(input.filledAt))) {
+    throw new Error("A data do abastecimento não é válida.");
+  }
+  const { data, error } = await client.from("fleet_fuel_records").insert({
+    organization_id: input.organizationId, vehicle_id: input.vehicleId,
+    driver_id: input.driverId || null, filled_at: input.filledAt || new Date().toISOString(),
+    odometer_reading: input.odometerReading, fuel_type: input.fuelType,
+    litres: input.litres, unit_price: input.unitPrice,
+    station_name: input.stationName?.trim() || null,
+    is_full_tank: Boolean(input.isFullTank),
+    receipt_reference: input.receiptReference?.trim() || null,
+    notes: input.notes?.trim() || null, created_by: input.createdBy,
+  }).select("*").single();
+  throwIfError(error);
+  if (!data) throw new Error("Não foi possível registar o abastecimento.");
+  return data as FleetFuelRecord;
 }
