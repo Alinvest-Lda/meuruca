@@ -32,6 +32,36 @@ create index fleet_maintenance_due_idx
   on public.fleet_maintenance_orders(organization_id, status, next_service_date)
   where status = 'completed';
 
+create or replace function public.guard_fleet_maintenance_transition()
+returns trigger
+language plpgsql
+set search_path = ''
+as $
+begin
+  if old.status in ('completed','cancelled') then
+    raise exception 'Closed maintenance orders cannot be changed';
+  end if;
+  if not (
+    (old.status = 'planned' and new.status in ('in_progress','cancelled'))
+    or (old.status = 'in_progress' and new.status in ('completed','cancelled'))
+  ) then
+    raise exception 'Invalid maintenance order status transition';
+  end if;
+  if new.status = 'in_progress' and new.opened_at is null then
+    new.opened_at := now();
+  end if;
+  if new.status = 'completed' and new.completed_at is null then
+    new.completed_at := now();
+  end if;
+  new.updated_at := now();
+  return new;
+end;
+$;
+revoke all on function public.guard_fleet_maintenance_transition() from public, anon, authenticated;
+create trigger fleet_maintenance_status_guard
+  before update on public.fleet_maintenance_orders
+  for each row execute function public.guard_fleet_maintenance_transition();
+
 create table public.fleet_fuel_records (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null references public.organizations(id) on delete restrict,
