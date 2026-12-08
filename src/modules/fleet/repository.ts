@@ -604,7 +604,7 @@ export async function updateFleetDriver(
 ): Promise<void> {
   assertOrganizationId(input.organizationId);
   validateDriverInput(input);
-  if (input.licenceExpiry && !/^\\d{4}-\\d{2}-\\d{2}$/.test(input.licenceExpiry)) {
+  if (input.licenceExpiry && !/^\d{4}-\d{2}-\d{2}$/.test(input.licenceExpiry)) {
     throw new Error("A validade da carta deve usar o formato AAAA-MM-DD.");
   }
   const { data, error } = await client.from("fleet_drivers").update({
@@ -679,7 +679,7 @@ export async function closeFleetDailyClosure(
   },
 ): Promise<FleetDailyClosure> {
   assertOrganizationId(input.organizationId);
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(input.closeDate)
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.closeDate)
     || !Number.isFinite(Date.parse(input.closeDate + "T00:00:00Z"))
     || new Date(input.closeDate + "T00:00:00Z").toISOString().slice(0, 10) !== input.closeDate) {
     throw new Error("Indique uma data real para o fecho no formato AAAA-MM-DD.");
