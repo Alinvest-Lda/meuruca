@@ -1,8 +1,7 @@
 -- M1: compensate posted payment journals when the provider confirms a reversal.
 -- Posted journals remain immutable; reversal always creates a new balanced entry.
 
--- Trusted backend posting is permitted only for verified service_role requests.
--- Interactive users still need owner/admin/finance membership.
+-- Journal posting remains an internal backend operation; authenticated clients cannot invoke it.
 create or replace function private.post_journal_entry(p_entry_id uuid)
 returns void
 language plpgsql
@@ -14,7 +13,6 @@ declare
   v_lines integer;
   v_debits numeric(18,2);
   v_credits numeric(18,2);
-  v_trusted_backend boolean;
 begin
   select * into v_entry
   from public.journal_entries
@@ -24,15 +22,8 @@ begin
   if not found then raise exception 'Journal entry not found'; end if;
   if v_entry.status <> 'draft' then raise exception 'Only draft entries can be posted'; end if;
 
-  v_trusted_backend := private.is_trusted_payment_writer();
-  if v_entry.scope = 'organization'
-     and not v_trusted_backend
-     and not private.has_org_role(v_entry.organization_id,
-       array['owner','admin','finance']::public.organization_role[]) then
-    raise exception 'Insufficient permission to post this entry';
-  end if;
-  if v_entry.scope = 'platform' and not v_trusted_backend then
-    raise exception 'Platform ledger is restricted to trusted server operations';
+  if not private.is_trusted_payment_writer() then
+    raise exception 'Journal posting must be performed by the trusted backend';
   end if;
 
   select count(*), coalesce(sum(debit),0), coalesce(sum(credit),0)
@@ -74,11 +65,11 @@ create or replace function public.reject_payment_ledger_reversal_mutation()
 returns trigger
 language plpgsql
 set search_path = ''
-as $
+as $$
 begin
   raise exception 'Payment ledger reversal records are append-only';
 end;
-$;
+$$;
 revoke all on function public.reject_payment_ledger_reversal_mutation()
   from public, anon, authenticated, service_role;
 
