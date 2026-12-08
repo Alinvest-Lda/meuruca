@@ -67,6 +67,8 @@ export interface FleetFinancialAttribution {
   occurred_at: string;
   description: string;
   status: "confirmed" | "voided";
+  /** Current provider state for payment-linked records; required to treat reversals safely. */
+  payment_status: "created" | "pending" | "indeterminate" | "succeeded" | "failed" | "expired" | "reversed" | null;
   voided_at: string | null;
   voided_by: string | null;
   void_reason: string | null;
