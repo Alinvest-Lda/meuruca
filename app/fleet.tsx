@@ -12,7 +12,8 @@ import {
   createFleetMaintenanceOrder, listFleetMaintenanceOrders, updateFleetMaintenanceStatus,
   createFleetFuelRecord, listFleetFuelRecords,
   createFleetIncident, listFleetIncidents, updateFleetIncidentStatus,
-  updateFleetVehicle, updateFleetDriver, listFleetEntityHistory,\n  listFleetDailyClosures, closeFleetDailyClosure, reopenFleetDailyClosure,
+  updateFleetVehicle, updateFleetDriver, listFleetEntityHistory,
+  listFleetDailyClosures, closeFleetDailyClosure, reopenFleetDailyClosure,
 } from "@/modules/fleet/repository";
 import { analyzeFleetOperationalDiscrepancies, calculateFuelEfficiency, getMaputoMonthRange, isValidFleetDateKey, summarizeDriverFinancials, summarizeVehicleFinancials } from "@/modules/fleet/domain";
 import type {
@@ -81,7 +82,8 @@ export default function FleetScreen() {
   const [maintenanceOrders, setMaintenanceOrders] = useState<FleetMaintenanceOrder[]>([]);
   const [fuelRecords, setFuelRecords] = useState<FleetFuelRecord[]>([]);
   const [incidents, setIncidents] = useState<FleetIncident[]>([]);
-  const [entityHistory, setEntityHistory] = useState<FleetEntityHistory[]>([]);\n  const [dailyClosures, setDailyClosures] = useState<FleetDailyClosure[]>([]);
+  const [entityHistory, setEntityHistory] = useState<FleetEntityHistory[]>([]);
+  const [dailyClosures, setDailyClosures] = useState<FleetDailyClosure[]>([]);
   const [userId, setUserId] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -155,7 +157,9 @@ export default function FleetScreen() {
   const [incidentEvidence, setIncidentEvidence] = useState("");
   const [incidentResolutionById, setIncidentResolutionById] = useState<Record<string, string>>({});
   const [dailyReportDate, setDailyReportDate] = useState(() => localDateKey(new Date().toISOString()));
-  const [reportMonth, setReportMonth] = useState(() => dailyReportDate.slice(0, 7));\n  const [dailyCloseNotes, setDailyCloseNotes] = useState("");\n  const [dailyReopenReason, setDailyReopenReason] = useState("");
+  const [reportMonth, setReportMonth] = useState(() => dailyReportDate.slice(0, 7));
+  const [dailyCloseNotes, setDailyCloseNotes] = useState("");
+  const [dailyReopenReason, setDailyReopenReason] = useState("");
 
   const reload = useCallback(async () => {
     if (!supabase || !organizationId) return;
@@ -178,7 +182,8 @@ export default function FleetScreen() {
     setMaintenanceOrders(maintenanceRows);
     setFuelRecords(fuelRows);
     setIncidents(incidentRows);
-    setEntityHistory(await listFleetEntityHistory(supabase, organizationId));\n    setDailyClosures(await listFleetDailyClosures(supabase, organizationId));
+    setEntityHistory(await listFleetEntityHistory(supabase, organizationId));
+    setDailyClosures(await listFleetDailyClosures(supabase, organizationId));
   }, [organizationId, reportMonth, showAssignmentHistory]);
 
   useEffect(() => {
@@ -482,7 +487,9 @@ export default function FleetScreen() {
     return { activitiesStarted, activitiesCompleted, dailyMovements, incomeMzn, expenseMzn, netMzn: incomeMzn - expenseMzn, dailyFuel, dailyMaintenance, openIncidents, pendingActivities, knownMileage, mileageMissing, activeVehicleCount: activeVehicles.size };
   }, [activities, financial, fuelRecords, incidents, maintenanceOrders, dailyReportDate]);
 
-  const selectedDailyClosure = dailyClosures.find((item) => item.close_date === dailyReportDate);\n\n  const operationalDiscrepancies = useMemo(() => analyzeFleetOperationalDiscrepancies({
+  const selectedDailyClosure = dailyClosures.find((item) => item.close_date === dailyReportDate);
+
+  const operationalDiscrepancies = useMemo(() => analyzeFleetOperationalDiscrepancies({
     activities, fuelRecords, maintenanceOrders, financialRecords: financial,
   }), [activities, fuelRecords, maintenanceOrders, financial]);
 
