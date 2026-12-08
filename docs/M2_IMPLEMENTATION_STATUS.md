@@ -2,7 +2,7 @@
 
 **Branch:** `feature/M2-operations`  
 **Base:** `main` em `f1821cc161ec8299b7e3a95a199789310788c9d2`  
-**Último commit de referência:** branch em actualização; consultar o histórico Git para o SHA mais recente  
+**Último commit de referência:** consultar o histórico Git para o SHA mais recente  
 **Estado:** em desenvolvimento; não integrado na main.
 
 ## Objectivo
@@ -49,7 +49,7 @@ A percentagem representa a cobertura dos critérios acima, não a conclusão do 
 2. Incidentes: validar migration, transições, isolamento por organização e política RLS; anexos binários ainda dependem de configuração de Storage e política própria (por agora existe referência textual de evidência).
 3. Ciclo de vida de viaturas e motoristas: validar migration, RLS do histórico e smoke SQL; acrescentar gestão de documentos e alertas de validade da carta.
 4. Actividades: calendário com data/hora programada, validação de odómetro sequencial e regras adicionais de alteração após início.
-5. Fecho operacional diário e relatórios de receitas, custos, quilometragem e utilização.
+5. Fecho operacional diário: validação dos limites temporais e fuso horário, divergências entre odómetros e registos, fecho persistido/imprimível e relatórios históricos/exportáveis.
 6. Testes RLS por papel e organização, execução dos smoke SQL em ambiente descartável e testes integrados.
 7. Confirmar a aplicação das migrations M2 apenas em ambiente de desenvolvimento; não aplicar em produção nesta fase.
 
