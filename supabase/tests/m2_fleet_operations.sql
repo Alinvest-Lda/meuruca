@@ -74,6 +74,15 @@ values ('cdcd0000-0002-4000-8000-000000000002',
         'cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd',
         '88888888-8888-4888-8888-888888888888','Segundo Motorista');
 
+insert into public.fleet_vehicle_assignments(
+  organization_id,vehicle_id,driver_id,started_at,status
+) values (
+  'cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd',
+  'cdcd0000-0001-4000-8000-000000000002',
+  'cdcd0000-0002-4000-8000-000000000002',
+  now(),'active'
+);
+
 do $m2$
 declare v_rejected boolean := false;
 begin
@@ -305,6 +314,47 @@ begin
   end if;
 end
 $gate$;
+
+-- Drivers see only their own profile and currently assigned vehicle; they
+-- cannot manage fleet records or view organization financial attributions.
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','88888888-8888-4888-8888-888888888888',true);
+select set_config('request.jwt.claim.role','authenticated',true);
+
+do $driver$
+declare
+  v_vehicles integer;
+  v_drivers integer;
+  v_assignments integer;
+  v_financial integer;
+  v_write_rejected boolean := false;
+begin
+  select count(*) into v_vehicles from public.fleet_vehicles;
+  select count(*) into v_drivers from public.fleet_drivers;
+  select count(*) into v_assignments from public.fleet_vehicle_assignments;
+  select count(*) into v_financial from public.fleet_financial_attributions;
+  if v_vehicles <> 1 or v_drivers <> 1 or v_assignments <> 1 then
+    raise exception 'Driver scope mismatch: vehicles %, drivers %, assignments %',
+      v_vehicles,v_drivers,v_assignments;
+  end if;
+  if v_financial <> 0 then
+    raise exception 'Driver must not read financial attributions; got %',v_financial;
+  end if;
+  begin
+    insert into public.fleet_vehicles(
+      organization_id,registration_number,vehicle_type,ownership_type
+    ) values (
+      'cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd','DRIVER-WRITE-001','car','owned'
+    );
+  exception when insufficient_privilege then
+    v_write_rejected := true;
+  end;
+  if not v_write_rejected then
+    raise exception 'Driver must not create fleet vehicles';
+  end if;
+end
+$driver$;
 
 -- A suspended subscription blocks fleet access but leaves billing available.
 reset role;
