@@ -444,7 +444,7 @@ export default function FleetScreen() {
               <Text style={s.itemTitle}>{purposeLabels[record.purpose_code]}</Text>
               <Text style={s.itemMeta}>{vehicle?.registration_number || "Sem viatura"} · {new Date(record.occurred_at).toLocaleDateString("pt-MZ")}</Text>
               <Text style={record.record_type === "income" ? s.net : s.itemMeta}>{record.record_type === "income" ? "+" : "−"} {money.format(record.amount)}</Text>
-              <Text style={s.itemMeta}>{record.description}{record.status === "voided" ? " · Anulado" : ""}</Text>
+              <Text style={s.itemMeta}>{record.description}{record.status === "voided" ? " · Anulado" : record.source_type === "payment" && record.payment_status === "reversed" ? " · Estornado pelo provedor" : ""}</Text>
             </View>;
           })}
           {financial.length === 0 ? <Text style={s.empty}>Ainda não existem movimentos registados.</Text> : null}
