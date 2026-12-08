@@ -4,6 +4,7 @@ import {
   summarizeDriverFinancials,
   validateDriverInput,
   validateActivityInput,
+  validateActivityCancellationReason,
   validateFinancialAttributionInput,
   validateFinancialPurpose,
   validateVehicleInput,
@@ -53,6 +54,13 @@ describe("fleet domain validation", () => {
     expect(() => validateActivityInput({
       activityType: "trip", odometerStart: 12000, odometerEnd: 11900,
     })).toThrow();
+  });
+
+  it("requires a meaningful cancellation reason", () => {
+    expect(() => validateActivityCancellationReason("Alteração do pedido do cliente")).not.toThrow();
+    expect(() => validateActivityCancellationReason("  ")).toThrow();
+    expect(() => validateActivityCancellationReason("ok")).toThrow();
+    expect(() => validateActivityCancellationReason("x".repeat(501))).toThrow();
   });
 
   it("requires manual/payment source and amount consistency", () => {
