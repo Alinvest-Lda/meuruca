@@ -13,7 +13,7 @@ import {
   createFleetFuelRecord, listFleetFuelRecords,
   createFleetIncident, listFleetIncidents, updateFleetIncidentStatus,
   updateFleetVehicle, updateFleetDriver, listFleetEntityHistory,
-  listFleetDailyClosures, closeFleetDailyClosure, reopenFleetDailyClosure,
+  listFleetDailyClosures, listFleetDailyClosureEvents, closeFleetDailyClosure, FleetDailyClosureEvent, reopenFleetDailyClosure,
 } from "@/modules/fleet/repository";
 import { analyzeFleetOperationalDiscrepancies, calculateFuelEfficiency, getMaputoMonthRange, isValidFleetDateKey, summarizeDriverFinancials, summarizeVehicleFinancials } from "@/modules/fleet/domain";
 import type {
@@ -83,7 +83,7 @@ export default function FleetScreen() {
   const [fuelRecords, setFuelRecords] = useState<FleetFuelRecord[]>([]);
   const [incidents, setIncidents] = useState<FleetIncident[]>([]);
   const [entityHistory, setEntityHistory] = useState<FleetEntityHistory[]>([]);
-  const [dailyClosures, setDailyClosures] = useState<FleetDailyClosure[]>([]);
+  const [dailyClosures, setDailyClosures] = useState<FleetDailyClosure[]>([]);\n  const [dailyClosureEvents, setDailyClosureEvents] = useState<FleetDailyClosureEvent[]>([]);
   const [userId, setUserId] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -183,7 +183,7 @@ export default function FleetScreen() {
     setFuelRecords(fuelRows);
     setIncidents(incidentRows);
     setEntityHistory(await listFleetEntityHistory(supabase, organizationId));
-    setDailyClosures(await listFleetDailyClosures(supabase, organizationId));
+    const [closureRows, closureEventRows] = await Promise.all([\n      listFleetDailyClosures(supabase, organizationId),\n      listFleetDailyClosureEvents(supabase, organizationId),\n    ]);\n    setDailyClosures(closureRows);\n    setDailyClosureEvents(closureEventRows);
   }, [organizationId, reportMonth, showAssignmentHistory]);
 
   useEffect(() => {
@@ -845,6 +845,12 @@ export default function FleetScreen() {
             <Text style={s.itemMeta}>Confirmado em {new Date(closure.closed_at).toLocaleString("pt-MZ")}</Text>
           </View>)}
           {dailyClosures.length === 0 ? <Text style={s.empty}>Ainda não existem fechos diários guardados.</Text> : null}
+          <Text style={s.sectionTitle}>Auditoria dos fechos</Text>
+          {dailyClosureEvents.slice(0, 50).map((event) => <View key={event.id} style={s.item}>
+            <Text style={s.itemTitle}>{event.event_type === "closed" ? "Fecho confirmado" : "Fecho reaberto"} · {new Date(event.occurred_at).toLocaleString("pt-MZ")}</Text>
+            <Text style={s.itemMeta}>{event.reason || "Sem observações adicionais"}</Text>
+          </View>)}
+          {dailyClosureEvents.length === 0 ? <Text style={s.empty}>Ainda não existem eventos de auditoria.</Text> : null}
           <Text style={s.sectionTitle}>Divergências da frota</Text>
           <Text style={s.body}>Verificações sobre os registos actualmente carregados; não se limitam à data seleccionada.</Text>
           <View style={s.item}>
