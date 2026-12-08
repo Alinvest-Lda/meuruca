@@ -527,13 +527,13 @@ export default function FleetScreen() {
           <Text style={s.sectionTitle}>Histórico de abastecimentos ({fuelRecords.length})</Text>
           {fuelRecords.slice(0, 30).map((record) => {
             const vehicle = vehicles.find((item) => item.id === record.vehicle_id);
-            const previousFull = fuelRecords.filter((item) => item.vehicle_id === record.vehicle_id && item.is_full_tank && item.odometer_reading < record.odometer_reading).sort((a,b) => b.odometer_reading-a.odometer_reading)[0];
+            const previousFull = fuelRecords.filter((item) => item.vehicle_id === record.vehicle_id && item.fuel_type === record.fuel_type && item.is_full_tank && item.odometer_reading < record.odometer_reading).sort((a,b) => b.odometer_reading-a.odometer_reading)[0];
             const efficiency = previousFull && record.is_full_tank ? calculateFuelEfficiency(previousFull, record) : null;
             return <View key={record.id} style={s.item}>
               <Text style={s.itemTitle}>{vehicle?.registration_number || "Viatura"} · {record.fuel_type === "diesel" ? "Gasóleo" : record.fuel_type === "petrol" ? "Gasolina" : record.fuel_type === "electric" ? "Electricidade" : record.fuel_type === "lpg" ? "GPL" : "Outro"}</Text>
               <Text style={s.itemMeta}>{new Date(record.filled_at).toLocaleDateString("pt-MZ")} · {record.odometer_reading.toLocaleString("pt-MZ")} km</Text>
-              <Text style={s.itemMeta}>{record.litres} L/unid. · {money.format(record.total_amount)} · {record.station_name || "Posto não indicado"}</Text>
-              {efficiency != null ? <Text style={s.net}>Consumo médio: {efficiency} km/L</Text> : null}
+              <Text style={s.itemMeta}>{record.litres} {record.fuel_type === "electric" ? "kWh" : record.fuel_type === "petrol" || record.fuel_type === "diesel" ? "L" : "unid."} · {money.format(record.total_amount)} · {record.station_name || "Posto não indicado"}</Text>
+              {efficiency != null ? <Text style={s.net}>Consumo médio: {efficiency} km/{record.fuel_type === "electric" ? "kWh" : record.fuel_type === "petrol" || record.fuel_type === "diesel" ? "L" : "unid."}</Text> : null}
               {record.is_full_tank ? <Text style={s.itemMeta}>Depósito cheio</Text> : null}
             </View>;
           })}
