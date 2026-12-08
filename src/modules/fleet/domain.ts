@@ -20,7 +20,7 @@ const expensePurposes: readonly FleetPurposeCode[] = [
 
 /** Validates an ISO calendar date without relying on the device timezone. */
 export function isValidFleetDateKey(value: string): boolean {
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const [year, month, day] = value.split("-").map(Number);
   const date = new Date(Date.UTC(year, month - 1, day));
   return date.getUTCFullYear() === year
@@ -30,7 +30,7 @@ export function isValidFleetDateKey(value: string): boolean {
 
 /** Returns UTC instants delimiting a Mozambique calendar month (UTC+02:00). */
 export function getMaputoMonthRange(value: string): { from: string; to: string } {
-  if (!/^\\d{4}-\\d{2}$/.test(value)) {
+  if (!/^\d{4}-\d{2}$/.test(value)) {
     throw new Error("Indique um mês válido no formato AAAA-MM.");
   }
   const [year, month] = value.split("-").map(Number);
