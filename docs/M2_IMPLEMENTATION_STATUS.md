@@ -49,11 +49,11 @@ A percentagem representa a cobertura dos critérios acima, não a conclusão do 
 2. Incidentes: validar migration, transições, isolamento por organização e política RLS; anexos binários ainda dependem de configuração de Storage e política própria (por agora existe referência textual de evidência).
 3. Ciclo de vida de viaturas e motoristas: validar migration, RLS do histórico e smoke SQL; acrescentar gestão de documentos e alertas de validade da carta.
 4. Actividades: calendário com data/hora programada, validação de odómetro sequencial e regras adicionais de alteração após início.
-5. Fecho operacional diário: delimitação mensal alinhada com o calendário de Moçambique (UTC+02:00), validação de datas reais e manutenção do último mês válido durante a edição; falta persistir/imprimir o fecho e criar relatórios históricos/exportáveis; refinar regras para divergências legítimas e eventos com a mesma hora.
+5. Fecho operacional diário: delimitação mensal alinhada com o calendário de Moçambique (UTC+02:00) e validação de datas reais; primeira estrutura de fechos persistidos por organização/data, snapshots JSON imutáveis enquanto fechados, reabertura restrita a owner/admin/manager via RPC com motivo obrigatório e trilho de eventos. Pendentes: ligar UI de confirmação/histórico, validar RLS e RPC em ambiente isolado, impressão/exportação e refinar regras de divergência.
 6. Testes RLS por papel e organização, execução dos smoke SQL em ambiente descartável e testes integrados.
 7. Confirmar a aplicação das migrations M2 apenas em ambiente de desenvolvimento; não aplicar em produção nesta fase.
 
-## Dependências de ambiente
+## Migration M2 adicional\n- `20261208001100_m2_daily_closures.sql`: cria snapshots de fecho diário e eventos de auditoria; leitura restrita a gestores autorizados; escrita apenas por RPCs de fecho/reabertura. Não aplicada nem validada em base de dados.\n\n## Dependências de ambiente
 A base Supabase principal `felyxaphbospeubunieb` está activa. As migrations M2 `20261208000700`, `20261208000800`, `20261208000900` e `20261208001000` ainda não foram aplicadas. A última cria o histórico de ciclo de vida de viaturas e motoristas. A última cria o registo de incidentes. A migration `20261208000800` teve a delimitação SQL das funções corrigida. O frontend publicado não deve ser considerado operacional contra estas tabelas até as migrations serem validadas e aplicadas num ambiente apropriado.
 
 ## Regras
