@@ -80,6 +80,9 @@ begin
     or p_discrepancy_snapshot is null or jsonb_typeof(p_discrepancy_snapshot) <> 'array' then
     raise exception 'A valid date, summary object and discrepancy array are required';
   end if;
+  if p_close_date > (now() at time zone 'Africa/Maputo')::date then
+    raise exception 'A future calendar date cannot be closed';
+  end if;
   if p_notes is not null and length(trim(p_notes)) > 2000 then
     raise exception 'Close notes cannot exceed 2000 characters';
   end if;
