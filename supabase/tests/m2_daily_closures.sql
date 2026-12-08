@@ -15,6 +15,7 @@ declare
   v_close public.fleet_daily_closures;
   rejected boolean := false;
   rejected_direct_update boolean := false;
+  rejected_future_date boolean := false;
 begin
   v_close := public.close_fleet_daily_closure(
     '99990000-0000-4000-8000-000000000021','2026-12-08',
@@ -41,6 +42,15 @@ begin
   exception when others then rejected := true;
   end;
   if not rejected then raise exception 'A closed snapshot was overwritten without reopening'; end if;
+  begin
+    perform public.close_fleet_daily_closure(
+      '99990000-0000-4000-8000-000000000021',
+      (now() at time zone 'Africa/Maputo')::date + 1,
+      '{"future":true}'::jsonb,'[]'::jsonb,null
+    );
+  exception when others then rejected_future_date := true;
+  end;
+  if not rejected_future_date then raise exception 'A future fleet date was closed'; end if;
   v_close := public.reopen_fleet_daily_closure(
     '99990000-0000-4000-8000-000000000021',v_close.id,'Correcção de registos'
   );
