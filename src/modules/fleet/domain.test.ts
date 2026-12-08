@@ -11,6 +11,8 @@ import {
   validateVehicleInput,
   validateFleetIncidentInput,
   validateFleetIncidentResolution,
+  validateFleetVehicleStatusTransition,
+  validateFleetDriverStatusTransition,
 } from "./domain";
 import type { FleetFinancialAttribution } from "./types";
 
@@ -187,5 +189,25 @@ describe("fleet incident validation", () => {
     expect(() => validateFleetIncidentResolution("investigating", "")).not.toThrow();
     expect(() => validateFleetIncidentResolution("resolved", "Reparado e testado")).not.toThrow();
     expect(() => validateFleetIncidentResolution("closed", "ok")).toThrow();
+  });
+});
+
+
+describe("fleet entity lifecycle transitions", () => {
+  it("accepts valid vehicle status transitions", () => {
+    expect(() => validateFleetVehicleStatusTransition("active","maintenance")).not.toThrow();
+    expect(() => validateFleetVehicleStatusTransition("maintenance","active")).not.toThrow();
+    expect(() => validateFleetVehicleStatusTransition("inactive","active")).not.toThrow();
+  });
+
+  it("rejects invalid vehicle status transitions", () => {
+    expect(() => validateFleetVehicleStatusTransition("active","active")).not.toThrow();
+    expect(() => validateFleetVehicleStatusTransition("active","unknown" as never)).toThrow();
+  });
+
+  it("accepts valid driver activation, deactivation and suspension transitions", () => {
+    expect(() => validateFleetDriverStatusTransition("active","suspended")).not.toThrow();
+    expect(() => validateFleetDriverStatusTransition("suspended","active")).not.toThrow();
+    expect(() => validateFleetDriverStatusTransition("inactive","suspended")).not.toThrow();
   });
 });
