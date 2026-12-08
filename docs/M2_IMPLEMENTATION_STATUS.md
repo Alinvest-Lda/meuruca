@@ -12,14 +12,14 @@ Concluir a operação diária de viaturas e motoristas: cadastro, afectações, 
 
 | Critério | Peso | Progresso actual | Contributo |
 |---|---:|---:|---:|
-| Cadastro e ciclo de vida de viaturas/motoristas | 15% | 80% | 12,0% |
+| Cadastro e ciclo de vida de viaturas/motoristas | 15% | 95% | 14,3% |
 | Afectações e histórico | 15% | 65% | 9,8% |
 | Actividades operacionais | 20% | 60% | 12,0% |
 | Manutenção, combustível e incidentes | 15% | 45% | 6,8% |
 | Receitas e despesas operacionais | 15% | 35% | 5,3% |
 | Relatórios operacionais | 10% | 30% | 3,0% |
 | RLS, testes integrados e evidências M2 | 10% | 10% | 1,0% |
-| **Total** | **100%** |  | **49,9%** |
+| **Total** | **100%** |  | **52,2%** |
 
 A percentagem representa a cobertura dos critérios acima, não a conclusão do milestone. Só aumenta após implementação e validação verificável.
 
@@ -42,18 +42,19 @@ A percentagem representa a cobertura dos critérios acima, não a conclusão do 
 6. Manutenção e combustível: ordens preventivas/correctivas, ciclo de estados, fornecedor, custos, odómetro e próxima revisão; abastecimentos com quantidade, preço unitário, total calculado, posto, referência, depósito cheio e cálculo de km por litro entre dois abastecimentos completos. Registos de combustível imutáveis e odómetro monotónico validado no servidor.
 7. Incidentes: registo por viatura e motorista, tipo, gravidade, data/hora, localização, descrição, envolvidos e referência de evidência; ciclo reportada → investigação → resolvida → encerrada, com notas obrigatórias de resolução e controlo de transições na base de dados.
 8. Corrigida a delimitação SQL das funções da migration de manutenção/combustível antes da validação; migration de incidentes criada separadamente.
+9. Ciclo de vida de viaturas e motoristas: edição de dados, activação/inactivação/suspensão e histórico automático de criação, alteração de perfil e mudança de estado. A base de dados impede a inactivação de viatura ou a suspensão/inactivação de motorista enquanto existir afectação activa.
 
 ## Pendências prioritárias
 1. Manutenção e combustível: validar as migrations, executar testes RLS e integrar custos operacionais nos relatórios sem duplicação no ledger.
 2. Incidentes: validar migration, transições, isolamento por organização e política RLS; anexos binários ainda dependem de configuração de Storage e política própria (por agora existe referência textual de evidência).
-3. Ciclo de vida de viaturas e motoristas: activar/inactivar/suspender, actualização de dados e histórico.
+3. Ciclo de vida de viaturas e motoristas: validar migration, RLS do histórico e smoke SQL; acrescentar gestão de documentos e alertas de validade da carta.
 4. Actividades: calendário com data/hora programada, validação de odómetro sequencial e regras adicionais de alteração após início.
 5. Fecho operacional diário e relatórios de receitas, custos, quilometragem e utilização.
 6. Testes RLS por papel e organização, execução dos smoke SQL em ambiente descartável e testes integrados.
 7. Confirmar a aplicação das migrations M2 apenas em ambiente de desenvolvimento; não aplicar em produção nesta fase.
 
 ## Dependências de ambiente
-A base Supabase principal `felyxaphbospeubunieb` está activa. As migrations M2 `20261208000700`, `20261208000800` e `20261208000900` ainda não foram aplicadas. A última cria o registo de incidentes. A migration `20261208000800` teve a delimitação SQL das funções corrigida. O frontend publicado não deve ser considerado operacional contra estas tabelas até as migrations serem validadas e aplicadas num ambiente apropriado.
+A base Supabase principal `felyxaphbospeubunieb` está activa. As migrations M2 `20261208000700`, `20261208000800`, `20261208000900` e `20261208001000` ainda não foram aplicadas. A última cria o histórico de ciclo de vida de viaturas e motoristas. A última cria o registo de incidentes. A migration `20261208000800` teve a delimitação SQL das funções corrigida. O frontend publicado não deve ser considerado operacional contra estas tabelas até as migrations serem validadas e aplicadas num ambiente apropriado.
 
 ## Regras
 - Não iniciar cobranças ou desembolsos reais no âmbito M2.
