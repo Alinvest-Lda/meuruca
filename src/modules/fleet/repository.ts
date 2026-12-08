@@ -647,29 +647,25 @@ export async function listFleetDailyClosures(
   client: SupabaseClient, organizationId: string,
 ): Promise<FleetDailyClosure[]> {
   assertOrganizationId(organizationId);
-  return collectAllPages(async (from, to) => {
-    const { data, error } = await client.from("fleet_daily_closures").select("*")
-      .eq("organization_id", organizationId)
-      .order("close_date", { ascending: false }).order("id", { ascending: false })
-      .range(from, to);
-    throwIfError(error);
-    return (data ?? []) as FleetDailyClosure[];
-  });
+  const { data, error } = await client.from("fleet_daily_closures").select("*")
+    .eq("organization_id", organizationId)
+    .order("close_date", { ascending: false }).order("id", { ascending: false })
+    .range(0, 99);
+  throwIfError(error);
+  return (data ?? []) as FleetDailyClosure[];
 }
 
 export async function listFleetDailyClosureEvents(
   client: SupabaseClient, organizationId: string, closureId?: string,
 ): Promise<FleetDailyClosureEvent[]> {
   assertOrganizationId(organizationId);
-  return collectAllPages(async (from, to) => {
-    let query = client.from("fleet_daily_closure_events").select("*")
-      .eq("organization_id", organizationId)
-      .order("occurred_at", { ascending: false }).order("id", { ascending: false });
-    if (closureId) query = query.eq("closure_id", closureId);
-    const { data, error } = await query.range(from, to);
-    throwIfError(error);
-    return (data ?? []) as FleetDailyClosureEvent[];
-  });
+  let query = client.from("fleet_daily_closure_events").select("*")
+    .eq("organization_id", organizationId)
+    .order("occurred_at", { ascending: false }).order("id", { ascending: false });
+  if (closureId) query = query.eq("closure_id", closureId);
+  const { data, error } = await query.range(0, 99);
+  throwIfError(error);
+  return (data ?? []) as FleetDailyClosureEvent[];
 }
 
 export async function closeFleetDailyClosure(
