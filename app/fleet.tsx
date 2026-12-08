@@ -11,14 +11,16 @@ import {
   listFleetFinancialAttributions, listFleetVehicles, startFleetActivity, cancelFleetActivity,
   createFleetMaintenanceOrder, listFleetMaintenanceOrders, updateFleetMaintenanceStatus,
   createFleetFuelRecord, listFleetFuelRecords,
+  createFleetIncident, listFleetIncidents, updateFleetIncidentStatus,
 } from "@/modules/fleet/repository";
 import { calculateFuelEfficiency, summarizeDriverFinancials, summarizeVehicleFinancials } from "@/modules/fleet/domain";
 import type {
   FleetActivity, FleetActivityType, FleetDriver, FleetPurposeCode, FleetVehicle, FleetVehicleAssignment, FleetVehicleType,
-  FleetMaintenanceOrder, FleetFuelRecord, FleetFuelType,
+  FleetMaintenanceOrder, FleetFuelRecord, FleetFuelType, FleetIncident,
+  FleetIncidentType, FleetIncidentSeverity,
 } from "@/modules/fleet/types";
 
-type Tab = "vehicles" | "drivers" | "activities" | "maintenance" | "finance";
+type Tab = "vehicles" | "drivers" | "activities" | "maintenance" | "incidents" | "finance";
 
 const activityLabels: Record<FleetActivityType, string> = {
   trip: "Viagem", delivery: "Entrega", rental: "Aluguer",
@@ -69,6 +71,7 @@ export default function FleetScreen() {
   const [financial, setFinancial] = useState<Awaited<ReturnType<typeof listFleetFinancialAttributions>>>([]);
   const [maintenanceOrders, setMaintenanceOrders] = useState<FleetMaintenanceOrder[]>([]);
   const [fuelRecords, setFuelRecords] = useState<FleetFuelRecord[]>([]);
+  const [incidents, setIncidents] = useState<FleetIncident[]>([]);
   const [userId, setUserId] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -119,6 +122,16 @@ export default function FleetScreen() {
   const [fuelStation, setFuelStation] = useState("");
   const [fuelReceipt, setFuelReceipt] = useState("");
   const [fuelFullTank, setFuelFullTank] = useState(false);
+  const [incidentVehicleId, setIncidentVehicleId] = useState("");
+  const [incidentDriverId, setIncidentDriverId] = useState("");
+  const [incidentType, setIncidentType] = useState<FleetIncidentType>("breakdown");
+  const [incidentSeverity, setIncidentSeverity] = useState<FleetIncidentSeverity>("medium");
+  const [incidentOccurredAt, setIncidentOccurredAt] = useState(() => new Date().toISOString().slice(0, 16));
+  const [incidentLocation, setIncidentLocation] = useState("");
+  const [incidentDescription, setIncidentDescription] = useState("");
+  const [incidentPeople, setIncidentPeople] = useState("");
+  const [incidentEvidence, setIncidentEvidence] = useState("");
+  const [incidentResolutionById, setIncidentResolutionById] = useState<Record<string, string>>({});
   const [reportMonth, setReportMonth] = useState(() => {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
@@ -127,7 +140,7 @@ export default function FleetScreen() {
   const reload = useCallback(async () => {
     if (!supabase || !organizationId) return;
     const { from, to } = getMonthRange(reportMonth);
-    const [vehicleRows, driverRows, activityRows, assignmentRows, financialRows, maintenanceRows, fuelRows] = await Promise.all([
+    const [vehicleRows, driverRows, activityRows, assignmentRows, financialRows, maintenanceRows, fuelRows, incidentRows] = await Promise.all([
       listFleetVehicles(supabase, organizationId),
       listFleetDrivers(supabase, organizationId),
       listFleetActivities(supabase, organizationId),
@@ -135,6 +148,7 @@ export default function FleetScreen() {
       listFleetFinancialAttributions(supabase, organizationId, { from, to }),
       listFleetMaintenanceOrders(supabase, organizationId),
       listFleetFuelRecords(supabase, organizationId),
+      listFleetIncidents(supabase, organizationId),
     ]);
     setVehicles(vehicleRows);
     setDrivers(driverRows);
@@ -143,6 +157,7 @@ export default function FleetScreen() {
     setFinancial(financialRows);
     setMaintenanceOrders(maintenanceRows);
     setFuelRecords(fuelRows);
+    setIncidents(incidentRows);
   }, [organizationId, reportMonth, showAssignmentHistory]);
 
   useEffect(() => {
@@ -168,6 +183,27 @@ export default function FleetScreen() {
     void start();
     return () => { active = false; };
   }, [organizationId, reload]);
+
+  const saveIncident = () => runSave(async () => {
+    if (!supabase || !organizationId || !userId || !incidentVehicleId) throw new Error("Seleccione a viatura e confirme a sessão.");
+    await createFleetIncident(supabase, {
+      organizationId, vehicleId: incidentVehicleId, driverId: incidentDriverId || null,
+      incidentType, severity: incidentSeverity,
+      occurredAt: new Date(incidentOccurredAt).toISOString(), locationLabel: incidentLocation,
+      description: incidentDescription, peopleInvolved: incidentPeople,
+      evidenceReference: incidentEvidence, reportedBy: userId,
+    });
+    setIncidentDescription(""); setIncidentPeople(""); setIncidentEvidence("");
+  }, "Ocorrência registada com sucesso.");
+
+  const changeIncidentStatus = (incidentId: string, status: "investigating" | "resolved" | "closed") => runSave(async () => {
+    if (!supabase || !organizationId) throw new Error("A sessão ou organização não está disponível.");
+    await updateFleetIncidentStatus(supabase, {
+      organizationId, incidentId, status,
+      resolutionNotes: incidentResolutionById[incidentId] || "",
+    });
+    setIncidentResolutionById((current) => ({ ...current, [incidentId]: "" }));
+  }, status === "investigating" ? "Ocorrência em investigação." : status === "resolved" ? "Ocorrência resolvida." : "Ocorrência encerrada.");
 
   const summaries = useMemo(() => {
     const { from, to } = getMonthRange(reportMonth);
@@ -340,7 +376,7 @@ export default function FleetScreen() {
       <View style={s.tabs}>
         {([
           ["vehicles", "Viaturas"], ["drivers", "Motoristas"],
-          ["activities", "Actividades"], ["maintenance", "Manutenção e combustível"], ["finance", "Resultados"],
+          ["activities", "Actividades"], ["maintenance", "Manutenção e combustível"], ["incidents", "Ocorrências"], ["finance", "Resultados"],
         ] as [Tab, string][]).map(([value, label]) => (
           <Pressable key={value} onPress={() => setTab(value)} style={[s.tab, tab === value && s.activeTab]}>
             <Text style={[s.tabText, tab === value && s.activeTabText]}>{label}</Text>
@@ -538,6 +574,57 @@ export default function FleetScreen() {
             </View>;
           })}
           {fuelRecords.length === 0 ? <Text style={s.empty}>Ainda não existem abastecimentos.</Text> : null}
+        </> : null}
+
+        {tab === "incidents" ? <>
+          <Text style={s.sectionTitle}>Registar ocorrência</Text>
+          <Text style={s.body}>Registe acidentes, avarias, danos, furtos, multas ou situações de segurança. A ocorrência fica ligada à viatura e mantém o histórico de resolução.</Text>
+          <Text style={s.fieldLabel}>Viatura</Text>
+          {vehicles.map((vehicle) => <Pressable key={vehicle.id} onPress={() => setIncidentVehicleId(vehicle.id)} style={[s.item, incidentVehicleId === vehicle.id && s.selectedItem]}><Text style={s.itemTitle}>{vehicle.registration_number}</Text></Pressable>)}
+          <Text style={s.fieldLabel}>Motorista envolvido (opcional)</Text>
+          {drivers.map((driver) => <Pressable key={driver.id} onPress={() => setIncidentDriverId(incidentDriverId === driver.id ? "" : driver.id)} style={[s.item, incidentDriverId === driver.id && s.selectedItem]}><Text style={s.itemTitle}>{driver.full_name}</Text></Pressable>)}
+          <Text style={s.fieldLabel}>Tipo de ocorrência</Text>
+          <View style={s.chips}>{([
+            ["accident","Acidente"],["damage","Dano"],["breakdown","Avaria"],["theft","Furto"],
+            ["traffic_fine","Multa de trânsito"],["safety","Segurança"],["other","Outra"],
+          ] as [FleetIncidentType,string][]).map(([value,label]) => <Pressable key={value} onPress={() => setIncidentType(value)} style={[s.chip, incidentType === value && s.selectedChip]}><Text style={[s.chipText, incidentType === value && s.selectedChipText]}>{label}</Text></Pressable>)}</View>
+          <Text style={s.fieldLabel}>Gravidade</Text>
+          <View style={s.chips}>{([
+            ["low","Baixa"],["medium","Média"],["high","Alta"],["critical","Crítica"],
+          ] as [FleetIncidentSeverity,string][]).map(([value,label]) => <Pressable key={value} onPress={() => setIncidentSeverity(value)} style={[s.chip, incidentSeverity === value && s.selectedChip]}><Text style={[s.chipText, incidentSeverity === value && s.selectedChipText]}>{label}</Text></Pressable>)}</View>
+          <TextInput accessibilityLabel="Data e hora da ocorrência" placeholder="AAAA-MM-DDTHH:mm" value={incidentOccurredAt} onChangeText={setIncidentOccurredAt} style={s.input} />
+          <TextInput accessibilityLabel="Local da ocorrência" placeholder="Local (ex.: EN4, Matola)" value={incidentLocation} onChangeText={setIncidentLocation} style={s.input} />
+          <TextInput accessibilityLabel="Descrição da ocorrência" placeholder="Descreva o que aconteceu (mínimo 5 caracteres)" value={incidentDescription} onChangeText={setIncidentDescription} style={s.input} multiline />
+          <TextInput accessibilityLabel="Pessoas envolvidas" placeholder="Pessoas envolvidas (opcional)" value={incidentPeople} onChangeText={setIncidentPeople} style={s.input} />
+          <TextInput accessibilityLabel="Referência de evidência" placeholder="Referência de foto/documento (opcional)" value={incidentEvidence} onChangeText={setIncidentEvidence} style={s.input} />
+          <Pressable style={s.primary} onPress={saveIncident} disabled={saving || !incidentVehicleId || incidentDescription.trim().length < 5}>
+            {saving ? <ActivityIndicator color="#FFF" /> : <Text style={s.primaryText}>Registar ocorrência</Text>}
+          </Pressable>
+          <Text style={s.sectionTitle}>Histórico de ocorrências ({incidents.length})</Text>
+          {incidents.map((incident) => {
+            const vehicle = vehicles.find((item) => item.id === incident.vehicle_id);
+            const driver = drivers.find((item) => item.id === incident.driver_id);
+            const typeLabel: Record<FleetIncidentType,string> = { accident:"Acidente", damage:"Dano", breakdown:"Avaria", theft:"Furto", traffic_fine:"Multa de trânsito", safety:"Segurança", other:"Outra" };
+            const severityLabel: Record<FleetIncidentSeverity,string> = { low:"Baixa", medium:"Média", high:"Alta", critical:"Crítica" };
+            const statusLabel = incident.status === "reported" ? "Reportada" : incident.status === "investigating" ? "Em investigação" : incident.status === "resolved" ? "Resolvida" : "Encerrada";
+            return <View key={incident.id} style={s.item}>
+              <Text style={s.itemTitle}>{typeLabel[incident.incident_type]} · {vehicle?.registration_number || "Viatura"}</Text>
+              <Text style={s.itemMeta}>{severityLabel[incident.severity]} · {statusLabel} · {new Date(incident.occurred_at).toLocaleString("pt-MZ")}</Text>
+              {incident.location_label ? <Text style={s.itemMeta}>Local: {incident.location_label}</Text> : null}
+              <Text style={s.itemMeta}>{incident.description}</Text>
+              {driver ? <Text style={s.itemMeta}>Motorista: {driver.full_name}</Text> : null}
+              {incident.people_involved ? <Text style={s.itemMeta}>Envolvidos: {incident.people_involved}</Text> : null}
+              {incident.evidence_reference ? <Text style={s.itemMeta}>Evidência: {incident.evidence_reference}</Text> : null}
+              {incident.resolution_notes ? <Text style={s.itemMeta}>Resolução: {incident.resolution_notes}</Text> : null}
+              {incident.status === "reported" ? <Pressable onPress={() => changeIncidentStatus(incident.id,"investigating")} disabled={saving} style={s.smallAction}><Text style={s.smallActionText}>Iniciar investigação</Text></Pressable> : null}
+              {incident.status === "reported" || incident.status === "investigating" ? <>
+                <TextInput accessibilityLabel="Notas de resolução da ocorrência" placeholder="Notas de resolução (obrigatórias para resolver)" value={incidentResolutionById[incident.id] || ""} onChangeText={(value) => setIncidentResolutionById((current) => ({ ...current, [incident.id]: value }))} style={s.input} multiline />
+                <Pressable onPress={() => changeIncidentStatus(incident.id,"resolved")} disabled={saving || (incidentResolutionById[incident.id] || "").trim().length < 3} style={s.smallAction}><Text style={s.smallActionText}>Marcar como resolvida</Text></Pressable>
+              </> : null}
+              {incident.status === "resolved" ? <Pressable onPress={() => changeIncidentStatus(incident.id,"closed")} disabled={saving || (incidentResolutionById[incident.id] || incident.resolution_notes || "").trim().length < 3} style={s.smallAction}><Text style={s.smallActionText}>Encerrar ocorrência</Text></Pressable> : null}
+            </View>;
+          })}
+          {incidents.length === 0 ? <Text style={s.empty}>Ainda não existem ocorrências registadas.</Text> : null}
         </> : null}
 
         {tab === "finance" ? <>
