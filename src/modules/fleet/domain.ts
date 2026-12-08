@@ -171,3 +171,11 @@ export function summarizeDriverFinancials(
   }
   return [...totals.values()].sort((a, b) => a.driverId.localeCompare(b.driverId));
 }
+
+
+export function validateActivityCancellationReason(reason: string): void {
+  const value = reason.trim();
+  if (value.length < 3 || value.length > 500) {
+    throw new Error("O motivo do cancelamento deve ter entre 3 e 500 caracteres.");
+  }
+}
