@@ -102,3 +102,44 @@ export interface DriverFinancialSummary {
   netMzn: number;
   records: number;
 }
+
+export type FleetMaintenanceOrderType = "preventive" | "corrective";
+export type FleetMaintenanceStatus = "planned" | "in_progress" | "completed" | "cancelled";
+export interface FleetMaintenanceOrder {
+  id: string;
+  organization_id: string;
+  vehicle_id: string;
+  order_type: FleetMaintenanceOrderType;
+  status: FleetMaintenanceStatus;
+  title: string;
+  description: string | null;
+  supplier_name: string | null;
+  odometer_reading: number | null;
+  scheduled_date: string | null;
+  opened_at: string | null;
+  completed_at: string | null;
+  cost_amount: number;
+  currency: "MZN";
+  next_service_odometer: number | null;
+  next_service_date: string | null;
+  created_at: string;
+  updated_at: string;
+}
+export type FleetFuelType = "petrol" | "diesel" | "electric" | "lpg" | "other";
+export interface FleetFuelRecord {
+  id: string;
+  organization_id: string;
+  vehicle_id: string;
+  driver_id: string | null;
+  filled_at: string;
+  odometer_reading: number;
+  fuel_type: FleetFuelType;
+  litres: number;
+  unit_price: number;
+  total_amount: number;
+  station_name: string | null;
+  is_full_tank: boolean;
+  receipt_reference: string | null;
+  notes: string | null;
+  created_at: string;
+}
