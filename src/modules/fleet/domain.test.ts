@@ -9,6 +9,8 @@ import {
   validateFinancialAttributionInput,
   validateFinancialPurpose,
   validateVehicleInput,
+  validateFleetIncidentInput,
+  validateFleetIncidentResolution,
 } from "./domain";
 import type { FleetFinancialAttribution } from "./types";
 
@@ -154,5 +156,36 @@ describe("vehicle financial summary", () => {
         { driverId: "driver-1", incomeMzn: 700, expenseMzn: 200, netMzn: 500, records: 2 },
         { driverId: "driver-2", incomeMzn: 400, expenseMzn: 0, netMzn: 400, records: 1 },
       ]);
+  });
+});
+
+
+describe("fleet incident validation", () => {
+  it("accepts valid incident details and evidence references", () => {
+    expect(() => validateFleetIncidentInput({
+      occurredAt: "2026-12-08T05:00:00.000Z",
+      description: "A viatura sofreu uma avaria mecânica.",
+      locationLabel: "Matola",
+      evidenceReference: "storage/incidents/photo-1.jpg",
+    })).not.toThrow();
+  });
+
+  it("rejects invalid date, short description and oversized references", () => {
+    expect(() => validateFleetIncidentInput({
+      occurredAt: "invalid", description: "Descrição suficiente",
+    })).toThrow();
+    expect(() => validateFleetIncidentInput({
+      occurredAt: "2026-12-08T05:00:00.000Z", description: "abc",
+    })).toThrow();
+    expect(() => validateFleetIncidentInput({
+      occurredAt: "2026-12-08T05:00:00.000Z", description: "Descrição válida",
+      evidenceReference: "x".repeat(501),
+    })).toThrow();
+  });
+
+  it("requires resolution notes only when resolving or closing", () => {
+    expect(() => validateFleetIncidentResolution("investigating", "")).not.toThrow();
+    expect(() => validateFleetIncidentResolution("resolved", "Reparado e testado")).not.toThrow();
+    expect(() => validateFleetIncidentResolution("closed", "ok")).toThrow();
   });
 });
