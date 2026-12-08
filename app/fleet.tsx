@@ -13,13 +13,13 @@ import {
   createFleetFuelRecord, listFleetFuelRecords,
   createFleetIncident, listFleetIncidents, updateFleetIncidentStatus,
   updateFleetVehicle, updateFleetDriver, listFleetEntityHistory,
-  listFleetDailyClosures, listFleetDailyClosureEvents, closeFleetDailyClosure, FleetDailyClosureEvent, reopenFleetDailyClosure,
+  listFleetDailyClosures, listFleetDailyClosureEvents, closeFleetDailyClosure, reopenFleetDailyClosure,
 } from "@/modules/fleet/repository";
 import { analyzeFleetOperationalDiscrepancies, calculateFuelEfficiency, getMaputoMonthRange, isValidFleetDateKey, summarizeDriverFinancials, summarizeVehicleFinancials } from "@/modules/fleet/domain";
 import type {
   FleetActivity, FleetActivityType, FleetDriver, FleetPurposeCode, FleetVehicle, FleetVehicleAssignment, FleetVehicleType,
   FleetMaintenanceOrder, FleetFuelRecord, FleetFuelType, FleetIncident,
-  FleetIncidentType, FleetIncidentSeverity, FleetVehicleStatus, FleetDriverStatus, FleetEntityHistory, FleetDailyClosure,
+  FleetIncidentType, FleetIncidentSeverity, FleetVehicleStatus, FleetDriverStatus, FleetEntityHistory, FleetDailyClosure, FleetDailyClosureEvent,
 } from "@/modules/fleet/types";
 
 type Tab = "vehicles" | "drivers" | "activities" | "maintenance" | "incidents" | "finance" | "daily";
