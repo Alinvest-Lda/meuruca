@@ -2,7 +2,7 @@
 
 **Branch:** `feature/M2-operations`  
 **Base:** `main` em `f1821cc161ec8299b7e3a95a199789310788c9d2`  
-**Último commit:** `3425e287a1f02529a8f1ba04af21fa4ba62d9dd2`  
+**Último commit de referência:** branch em actualização; consultar o histórico Git para o SHA mais recente  
 **Estado:** em desenvolvimento; não integrado na main.
 
 ## Objectivo
@@ -40,18 +40,20 @@ A percentagem representa a cobertura dos critérios acima, não a conclusão do 
 4. Actividades operacionais: criação como planeada ou em curso, início de actividade planeada, conclusão e cancelamento com motivo obrigatório guardado nas observações; registo e consulta de origem, destino, referência externa e notas.
 5. CI do bloco de actividades: TypeScript, Jest e build Web aprovados no commit `d00be4075ecc24c66ffcf47108a11693c0e61b77`.
 6. Manutenção e combustível: ordens preventivas/correctivas, ciclo de estados, fornecedor, custos, odómetro e próxima revisão; abastecimentos com quantidade, preço unitário, total calculado, posto, referência, depósito cheio e cálculo de km por litro entre dois abastecimentos completos. Registos de combustível imutáveis e odómetro monotónico validado no servidor.
+7. Incidentes: registo por viatura e motorista, tipo, gravidade, data/hora, localização, descrição, envolvidos e referência de evidência; ciclo reportada → investigação → resolvida → encerrada, com notas obrigatórias de resolução e controlo de transições na base de dados.
+8. Corrigida a delimitação SQL das funções da migration de manutenção/combustível antes da validação; migration de incidentes criada separadamente.
 
 ## Pendências prioritárias
-1. Manutenção e combustível: validação integrada da migration, testes RLS e integração com relatórios operacionais; custos mantêm-se separados do ledger para evitar dupla contagem.
-2. Incidentes: tipo, gravidade, data/local, envolvidos, descrição, estado e anexos.
-4. Ciclo de vida de viaturas e motoristas: activar/inactivar/suspender, actualização de dados e histórico.
-5. Actividades: calendário com data/hora programada, validação de odómetro sequencial e regras adicionais de alteração após início. O estado planeado, início, conclusão, cancelamento justificado, origem/destino, referência externa e observações já estão disponíveis.
-6. Fecho operacional diário e relatórios de receitas, custos, quilometragem e utilização.
-7. Testes RLS por papel e organização, execução do smoke SQL em ambiente descartável e testes integrados.
-8. Confirmar a aplicação das migrations M2 apenas em ambiente de desenvolvimento; não aplicar em produção nesta fase.
+1. Manutenção e combustível: validar as migrations, executar testes RLS e integrar custos operacionais nos relatórios sem duplicação no ledger.
+2. Incidentes: validar migration, transições, isolamento por organização e política RLS; anexos binários ainda dependem de configuração de Storage e política própria (por agora existe referência textual de evidência).
+3. Ciclo de vida de viaturas e motoristas: activar/inactivar/suspender, actualização de dados e histórico.
+4. Actividades: calendário com data/hora programada, validação de odómetro sequencial e regras adicionais de alteração após início.
+5. Fecho operacional diário e relatórios de receitas, custos, quilometragem e utilização.
+6. Testes RLS por papel e organização, execução dos smoke SQL em ambiente descartável e testes integrados.
+7. Confirmar a aplicação das migrations M2 apenas em ambiente de desenvolvimento; não aplicar em produção nesta fase.
 
 ## Dependências de ambiente
-A base Supabase principal `felyxaphbospeubunieb` está activa. As migrations M2 `20261208000700` e `20261208000800` ainda não foram aplicadas; a segunda cria ordens de manutenção e abastecimentos. O frontend publicado não deve ser considerado operacional contra estas tabelas até as migrations serem validadas e aplicadas num ambiente apropriado.
+A base Supabase principal `felyxaphbospeubunieb` está activa. As migrations M2 `20261208000700`, `20261208000800` e `20261208000900` ainda não foram aplicadas. A última cria o registo de incidentes. A migration `20261208000800` teve a delimitação SQL das funções corrigida. O frontend publicado não deve ser considerado operacional contra estas tabelas até as migrations serem validadas e aplicadas num ambiente apropriado.
 
 ## Regras
 - Não iniciar cobranças ou desembolsos reais no âmbito M2.
