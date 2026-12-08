@@ -41,17 +41,22 @@ begin
   if old.status in ('completed','cancelled') then
     raise exception 'Closed maintenance orders cannot be changed';
   end if;
-  if not (
-    (old.status = 'planned' and new.status in ('in_progress','cancelled'))
-    or (old.status = 'in_progress' and new.status in ('completed','cancelled'))
-  ) then
-    raise exception 'Invalid maintenance order status transition';
-  end if;
-  if new.status = 'in_progress' and new.opened_at is null then
-    new.opened_at := now();
-  end if;
-  if new.status = 'completed' and new.completed_at is null then
-    new.completed_at := now();
+
+  -- Ordinary edits to an open order must not be mistaken for a status
+  -- transition. Validate the workflow only when the status actually changes.
+  if new.status is distinct from old.status then
+    if not (
+      (old.status = 'planned' and new.status in ('in_progress','cancelled'))
+      or (old.status = 'in_progress' and new.status in ('completed','cancelled'))
+    ) then
+      raise exception 'Invalid maintenance order status transition';
+    end if;
+    if new.status = 'in_progress' and new.opened_at is null then
+      new.opened_at := now();
+    end if;
+    if new.status = 'completed' and new.completed_at is null then
+      new.completed_at := now();
+    end if;
   end if;
   new.updated_at := now();
   return new;
