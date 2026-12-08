@@ -36,8 +36,18 @@ insert into public.fleet_maintenance_orders(
   current_date + 90,'99990000-0000-4000-8000-000000000001'
 );
 
+-- Editing the details of an open order must be allowed without
+-- forcing an artificial status transition.
+update public.fleet_maintenance_orders
+set title='Mudança de óleo e filtros', description='Revisão preventiva'
+where id='99990000-0000-4000-8000-000000000201';
+
 update public.fleet_maintenance_orders
 set status='in_progress'
+where id='99990000-0000-4000-8000-000000000201';
+
+update public.fleet_maintenance_orders
+set supplier_name='Oficina de teste'
 where id='99990000-0000-4000-8000-000000000201';
 
 update public.fleet_maintenance_orders
