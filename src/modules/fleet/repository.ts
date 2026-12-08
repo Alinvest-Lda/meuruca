@@ -227,16 +227,18 @@ export async function listFleetFinancialAttributions(
 
 
 export async function listFleetAssignments(
-  client: SupabaseClient, organizationId: string,
+  client: SupabaseClient,
+  organizationId: string,
+  options: { includeClosed?: boolean } = {},
 ): Promise<FleetVehicleAssignment[]> {
   assertOrganizationId(organizationId);
   return collectAllPages(async (from, to) => {
-    const { data, error } = await client.from("fleet_vehicle_assignments").select("*")
+    let query = client.from("fleet_vehicle_assignments").select("*")
       .eq("organization_id", organizationId)
-      .eq("status", "active")
       .order("started_at", { ascending: false })
-      .order("id", { ascending: false })
-      .range(from, to);
+      .order("id", { ascending: false });
+    if (!options.includeClosed) query = query.eq("status", "active");
+    const { data, error } = await query.range(from, to);
     throwIfError(error);
     return (data ?? []) as FleetVehicleAssignment[];
   });
