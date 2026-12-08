@@ -1,5 +1,5 @@
 -- M2 vehicle/driver lifecycle and history smoke test.
--- Run only on a disposable development database after migrations 007 and 010.
+-- Run only on a disposable database after M1 migrations through 012 and M2 migrations 013 and 016.
 begin;
 insert into auth.users (id,aud,role,email,raw_app_meta_data,raw_user_meta_data,created_at,updated_at)
 values ('99990000-0000-4000-8000-000000000011','authenticated','authenticated',
