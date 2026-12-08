@@ -68,6 +68,7 @@ export default function FleetScreen() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
+  const [showAssignmentHistory, setShowAssignmentHistory] = useState(false);
 
   const [registration, setRegistration] = useState("");
   const [make, setMake] = useState("");
@@ -101,7 +102,7 @@ export default function FleetScreen() {
       listFleetVehicles(supabase, organizationId),
       listFleetDrivers(supabase, organizationId),
       listFleetActivities(supabase, organizationId),
-      listFleetAssignments(supabase, organizationId),
+      listFleetAssignments(supabase, organizationId, { includeClosed: showAssignmentHistory }),
       listFleetFinancialAttributions(supabase, organizationId, { from, to }),
     ]);
     setVehicles(vehicleRows);
@@ -109,7 +110,7 @@ export default function FleetScreen() {
     setActivities(activityRows);
     setAssignments(assignmentRows);
     setFinancial(financialRows);
-  }, [organizationId, reportMonth]);
+  }, [organizationId, reportMonth, showAssignmentHistory]);
 
   useEffect(() => {
     let active = true;
@@ -458,16 +459,26 @@ export default function FleetScreen() {
           <Pressable style={s.secondary} onPress={assignDriver} disabled={saving || !selectedVehicleId || !selectedDriverId}>
             <Text style={s.secondaryText}>Confirmar afectação</Text>
           </Pressable>
-          <Text style={s.sectionTitle}>Afectações activas ({assignments.length})</Text>
+          <View style={s.row}>
+            <Text style={[s.sectionTitle, { flex: 1 }]}>
+              {showAssignmentHistory ? "Histórico de afectações" : "Afectações activas"} ({assignments.length})
+            </Text>
+            <Pressable onPress={() => setShowAssignmentHistory((current) => !current)} style={s.chip}>
+              <Text style={s.chipText}>{showAssignmentHistory ? "Ver activas" : "Ver histórico"}</Text>
+            </Pressable>
+          </View>
           {assignments.map((assignment) => {
             const vehicle = vehicles.find((item) => item.id === assignment.vehicle_id);
             const driver = drivers.find((item) => item.id === assignment.driver_id);
             return <View key={assignment.id} style={s.item}>
               <Text style={s.itemTitle}>{vehicle?.registration_number || "Viatura"} · {driver?.full_name || "Motorista"}</Text>
-              <Text style={s.itemMeta}>Desde {new Date(assignment.started_at).toLocaleDateString("pt-MZ")}</Text>
-              <Pressable onPress={() => closeAssignment(assignment.id)} disabled={saving} style={s.smallAction}>
-                <Text style={s.smallActionText}>Encerrar afectação</Text>
-              </Pressable>
+              <Text style={s.itemMeta}>Desde {new Date(assignment.started_at).toLocaleDateString("pt-MZ")}{assignment.ended_at ? ` · Até ${new Date(assignment.ended_at).toLocaleDateString("pt-MZ")}` : ""}</Text>
+              <Text style={s.itemMeta}>{assignment.status === "active" ? "Activa" : "Encerrada"}</Text>
+              {assignment.status === "active" ? (
+                <Pressable onPress={() => closeAssignment(assignment.id)} disabled={saving} style={s.smallAction}>
+                  <Text style={s.smallActionText}>Encerrar afectação</Text>
+                </Pressable>
+              ) : null}
             </View>;
           })}
         </View> : null}
