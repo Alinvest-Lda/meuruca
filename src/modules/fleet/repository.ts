@@ -137,6 +137,7 @@ export async function createFleetActivity(
     activityType: FleetActivity["activity_type"]; status: FleetActivity["status"];
     startedAt?: string | null; completedAt?: string | null;
     originLabel?: string; destinationLabel?: string;
+    externalReference?: string; notes?: string;
     odometerStart?: number | null; odometerEnd?: number | null;
     createdBy: string;
   },
@@ -153,6 +154,8 @@ export async function createFleetActivity(
     completed_at: input.completedAt || null,
     origin_label: input.originLabel?.trim() || null,
     destination_label: input.destinationLabel?.trim() || null,
+    external_reference: input.externalReference?.trim() || null,
+    notes: input.notes?.trim() || null,
     odometer_start: input.odometerStart ?? null,
     odometer_end: input.odometerEnd ?? null,
     created_by: input.createdBy,
@@ -282,4 +285,55 @@ export async function completeFleetActivity(
     .maybeSingle();
   throwIfError(error);
   if (!data) throw new Error("A actividade já foi concluída ou não está disponível.");
+}
+
+
+export async function startFleetActivity(
+  client: SupabaseClient,
+  input: { organizationId: string; activityId: string },
+): Promise<void> {
+  assertOrganizationId(input.organizationId);
+  const { data, error } = await client.from("fleet_activities")
+    .update({ status: "in_progress", started_at: new Date().toISOString() })
+    .eq("id", input.activityId)
+    .eq("organization_id", input.organizationId)
+    .eq("status", "planned")
+    .select("id")
+    .maybeSingle();
+  throwIfError(error);
+  if (!data) throw new Error("A actividade já foi iniciada, cancelada ou não está disponível.");
+}
+
+export async function cancelFleetActivity(
+  client: SupabaseClient,
+  input: { organizationId: string; activityId: string; reason: string },
+): Promise<void> {
+  assertOrganizationId(input.organizationId);
+  const reason = input.reason.trim();
+  if (reason.length < 3 || reason.length > 500) {
+    throw new Error("O motivo do cancelamento deve ter entre 3 e 500 caracteres.");
+  }
+
+  const { data: current, error: readError } = await client.from("fleet_activities")
+    .select("status,notes")
+    .eq("id", input.activityId)
+    .eq("organization_id", input.organizationId)
+    .in("status", ["planned", "in_progress"])
+    .maybeSingle();
+  throwIfError(readError);
+  if (!current) throw new Error("Só é possível cancelar actividades planeadas ou em curso.");
+
+  const notes = [current.notes, `Motivo do cancelamento: ${reason}`]
+    .filter((value): value is string => Boolean(value?.trim()))
+    .join("\\n");
+
+  const { data, error } = await client.from("fleet_activities")
+    .update({ status: "cancelled", notes })
+    .eq("id", input.activityId)
+    .eq("organization_id", input.organizationId)
+    .eq("status", current.status)
+    .select("id")
+    .maybeSingle();
+  throwIfError(error);
+  if (!data) throw new Error("A actividade foi alterada entretanto. Actualize a lista e tente novamente.");
 }
