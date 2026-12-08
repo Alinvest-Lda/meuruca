@@ -21,7 +21,7 @@ import type {
   FleetIncidentType, FleetIncidentSeverity, FleetVehicleStatus, FleetDriverStatus, FleetEntityHistory,
 } from "@/modules/fleet/types";
 
-type Tab = "vehicles" | "drivers" | "activities" | "maintenance" | "incidents" | "finance";
+type Tab = "vehicles" | "drivers" | "activities" | "maintenance" | "incidents" | "finance" | "daily";
 
 const activityLabels: Record<FleetActivityType, string> = {
   trip: "Viagem", delivery: "Entrega", rental: "Aluguer",
@@ -47,6 +47,13 @@ function getMonthRange(value: string) {
   const fromDate = new Date(year, month - 1, 1);
   const toDate = new Date(year, month, 1);
   return { from: fromDate.toISOString(), to: toDate.toISOString() };
+}
+
+function localDateKey(value: string | null | undefined): string {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
 function shiftMonth(value: string, offset: number): string {
@@ -146,6 +153,7 @@ export default function FleetScreen() {
   const [incidentPeople, setIncidentPeople] = useState("");
   const [incidentEvidence, setIncidentEvidence] = useState("");
   const [incidentResolutionById, setIncidentResolutionById] = useState<Record<string, string>>({});
+  const [dailyReportDate, setDailyReportDate] = useState(() => localDateKey(new Date().toISOString()));
   const [reportMonth, setReportMonth] = useState(() => {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
@@ -415,6 +423,22 @@ export default function FleetScreen() {
     return summarizeDriverFinancials(financial, from, to);
   }, [financial, reportMonth]);
 
+  const dailyReport = useMemo(() => {
+    const activitiesStarted = activities.filter((item) => localDateKey(item.started_at) === dailyReportDate);
+    const activitiesCompleted = activities.filter((item) => localDateKey(item.completed_at) === dailyReportDate);
+    const dailyMovements = financial.filter((item) => localDateKey(item.occurred_at) === dailyReportDate && item.status === "confirmed" && !(item.source_type === "payment" && item.payment_status !== "succeeded"));
+    const incomeMzn = dailyMovements.filter((item) => item.record_type === "income").reduce((sum, item) => sum + Number(item.amount), 0);
+    const expenseMzn = dailyMovements.filter((item) => item.record_type === "expense").reduce((sum, item) => sum + Number(item.amount), 0);
+    const dailyFuel = fuelRecords.filter((item) => localDateKey(item.filled_at) === dailyReportDate);
+    const dailyMaintenance = maintenanceOrders.filter((item) => localDateKey(item.created_at) === dailyReportDate);
+    const openIncidents = incidents.filter((item) => item.status !== "closed");
+    const pendingActivities = activities.filter((item) => item.status === "planned" || item.status === "in_progress");
+    const knownMileage = activitiesCompleted.filter((item) => item.odometer_start != null && item.odometer_end != null && item.odometer_end >= item.odometer_start).reduce((sum, item) => sum + (item.odometer_end! - item.odometer_start!), 0);
+    const mileageMissing = activitiesCompleted.filter((item) => item.odometer_start == null || item.odometer_end == null);
+    const activeVehicles = new Set([...activitiesStarted, ...activitiesCompleted].map((item) => item.vehicle_id));
+    return { activitiesStarted, activitiesCompleted, dailyMovements, incomeMzn, expenseMzn, netMzn: incomeMzn - expenseMzn, dailyFuel, dailyMaintenance, openIncidents, pendingActivities, knownMileage, mileageMissing, activeVehicleCount: activeVehicles.size };
+  }, [activities, financial, fuelRecords, incidents, maintenanceOrders, dailyReportDate]);
+
   const selectedVehicle = vehicles.find((item) => item.id === selectedVehicleId);
   const selectedDriver = drivers.find((item) => item.id === selectedDriverId);
 
@@ -430,7 +454,7 @@ export default function FleetScreen() {
       <View style={s.tabs}>
         {([
           ["vehicles", "Viaturas"], ["drivers", "Motoristas"],
-          ["activities", "Actividades"], ["maintenance", "Manutenção e combustível"], ["incidents", "Ocorrências"], ["finance", "Resultados"],
+          ["activities", "Actividades"], ["maintenance", "Manutenção e combustível"], ["incidents", "Ocorrências"], ["finance", "Resultados"], ["daily", "Fecho diário"],
         ] as [Tab, string][]).map(([value, label]) => (
           <Pressable key={value} onPress={() => setTab(value)} style={[s.tab, tab === value && s.activeTab]}>
             <Text style={[s.tabText, tab === value && s.activeTabText]}>{label}</Text>
@@ -707,6 +731,54 @@ export default function FleetScreen() {
             </View>;
           })}
           {incidents.length === 0 ? <Text style={s.empty}>Ainda não existem ocorrências registadas.</Text> : null}
+        </> : null}
+
+        {tab === "daily" ? <>
+          <Text style={s.sectionTitle}>Fecho operacional diário</Text>
+          <Text style={s.body}>Resumo da actividade e dos movimentos do dia. O resultado financeiro considera apenas movimentos confirmados e não estornados; combustível e manutenção são apresentados separadamente para evitar dupla contagem.</Text>
+          <Text style={s.fieldLabel}>Data do fecho</Text>
+          <TextInput accessibilityLabel="Data do fecho diário" placeholder="AAAA-MM-DD" value={dailyReportDate} onChangeText={setDailyReportDate} style={s.input} />
+          <View style={s.row}>
+            <View style={[s.item, { flex: 1 }]}><Text style={s.itemMeta}>Viaturas utilizadas</Text><Text style={s.itemTitle}>{dailyReport.activeVehicleCount}</Text></View>
+            <View style={[s.item, { flex: 1 }]}><Text style={s.itemMeta}>Actividades iniciadas</Text><Text style={s.itemTitle}>{dailyReport.activitiesStarted.length}</Text></View>
+          </View>
+          <View style={s.row}>
+            <View style={[s.item, { flex: 1 }]}><Text style={s.itemMeta}>Concluídas</Text><Text style={s.itemTitle}>{dailyReport.activitiesCompleted.length}</Text></View>
+            <View style={[s.item, { flex: 1 }]}><Text style={s.itemMeta}>Pendentes no fecho</Text><Text style={s.itemTitle}>{dailyReport.pendingActivities.length}</Text></View>
+          </View>
+          <Text style={s.sectionTitle}>Resultado financeiro do dia</Text>
+          <View style={s.item}>
+            <Text style={s.itemMeta}>Receitas confirmadas</Text><Text style={s.net}>{money.format(dailyReport.incomeMzn)}</Text>
+            <Text style={s.itemMeta}>Despesas confirmadas</Text><Text style={s.itemTitle}>{money.format(dailyReport.expenseMzn)}</Text>
+            <Text style={s.itemMeta}>Resultado operacional registado</Text><Text style={dailyReport.netMzn >= 0 ? s.net : s.itemTitle}>{money.format(dailyReport.netMzn)}</Text>
+            <Text style={s.itemMeta}>{dailyReport.dailyMovements.length} movimentos elegíveis</Text>
+          </View>
+          <Text style={s.sectionTitle}>Quilometragem e utilização</Text>
+          <View style={s.item}>
+            <Text style={s.itemTitle}>{dailyReport.knownMileage.toLocaleString("pt-MZ")} km</Text>
+            <Text style={s.itemMeta}>Distância calculada nas actividades concluídas com odómetro inicial e final válidos.</Text>
+            <Text style={s.itemMeta}>Actividades concluídas sem leitura completa: {dailyReport.mileageMissing.length}</Text>
+          </View>
+          <Text style={s.sectionTitle}>Combustível e manutenção</Text>
+          <View style={s.item}>
+            <Text style={s.itemMeta}>Abastecimentos registados: {dailyReport.dailyFuel.length}</Text><Text style={s.itemTitle}>{money.format(dailyReport.dailyFuel.reduce((sum, item) => sum + Number(item.total_amount), 0))}</Text>
+            <Text style={s.itemMeta}>Ordens de manutenção abertas no dia: {dailyReport.dailyMaintenance.length}</Text><Text style={s.itemTitle}>{money.format(dailyReport.dailyMaintenance.reduce((sum, item) => sum + Number(item.cost_amount), 0))}</Text>
+            <Text style={s.itemMeta}>Estes custos não são adicionados automaticamente às despesas financeiras acima.</Text>
+          </View>
+          <Text style={s.sectionTitle}>Ocorrências e pendências</Text>
+          <View style={s.item}>
+            <Text style={s.itemTitle}>{dailyReport.openIncidents.length} ocorrências por encerrar</Text>
+            <Text style={s.itemMeta}>{dailyReport.openIncidents.filter((item) => item.severity === "critical" || item.severity === "high").length} de gravidade alta ou crítica.</Text>
+            <Text style={s.itemMeta}>{dailyReport.pendingActivities.length} actividades planeadas ou em curso.</Text>
+            <Text style={s.itemMeta}>{dailyReport.mileageMissing.length} actividades concluídas carecem de leituras completas do odómetro.</Text>
+          </View>
+          {dailyReport.pendingActivities.map((activity) => {
+            const vehicle = vehicles.find((item) => item.id === activity.vehicle_id);
+            const driver = drivers.find((item) => item.id === activity.driver_id);
+            return <View key={activity.id} style={s.item}><Text style={s.itemTitle}>{activityLabels[activity.activity_type]} · {vehicle?.registration_number || "Viatura"}</Text><Text style={s.itemMeta}>{driver?.full_name || "Sem motorista"} · {activity.status === "planned" ? "Planeada" : "Em curso"}</Text></View>;
+          })}
+          {dailyReport.openIncidents.slice(0, 10).map((incident) => <View key={incident.id} style={s.item}><Text style={s.itemTitle}>{incident.description}</Text><Text style={s.itemMeta}>{incident.severity === "critical" ? "Crítica" : incident.severity === "high" ? "Alta" : incident.severity === "medium" ? "Média" : "Baixa"} · {new Date(incident.occurred_at).toLocaleDateString("pt-MZ")} · {incident.status === "reported" ? "Reportada" : incident.status === "investigating" ? "Em investigação" : "Resolvida"}</Text></View>)}
+          {dailyReport.pendingActivities.length === 0 && dailyReport.openIncidents.length === 0 && dailyReport.mileageMissing.length === 0 ? <Text style={s.empty}>Não foram identificadas pendências operacionais nos dados disponíveis.</Text> : null}
         </> : null}
 
         {tab === "finance" ? <>
