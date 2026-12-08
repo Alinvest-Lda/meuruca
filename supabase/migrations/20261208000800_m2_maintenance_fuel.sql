@@ -56,6 +56,38 @@ create index fleet_fuel_org_vehicle_date_idx
 create index fleet_fuel_vehicle_odometer_idx
   on public.fleet_fuel_records(vehicle_id, odometer_reading);
 
+-- Serialize inserts per vehicle and reject odometer regressions even when
+-- two operators register fills concurrently.
+create or replace function public.validate_fleet_fuel_odometer()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  v_vehicle_org uuid;
+  v_last_odometer numeric(12,1);
+begin
+  select organization_id into v_vehicle_org
+  from public.fleet_vehicles where id = new.vehicle_id for update;
+  if v_vehicle_org is distinct from new.organization_id then
+    raise exception 'Fuel vehicle does not belong to the supplied organization';
+  end if;
+
+  select max(odometer_reading) into v_last_odometer
+  from public.fleet_fuel_records
+  where vehicle_id = new.vehicle_id and organization_id = new.organization_id;
+  if v_last_odometer is not null and new.odometer_reading < v_last_odometer then
+    raise exception 'Fuel odometer cannot be lower than the previous recorded reading';
+  end if;
+  return new;
+end;
+$;
+revoke all on function public.validate_fleet_fuel_odometer() from public, anon, authenticated;
+create trigger fleet_fuel_odometer_guard
+  before insert on public.fleet_fuel_records
+  for each row execute function public.validate_fleet_fuel_odometer();
+
 create or replace function public.validate_fleet_operational_vehicle()
 returns trigger
 language plpgsql
