@@ -11,7 +11,9 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub','99990000-0000-4000-8000-000000000021',true);
 select set_config('request.jwt.claim.role','authenticated',true);
 do $m2$
-declare\n  v_close public.fleet_daily_closures;\n  rejected boolean := false;
+declare
+  v_close public.fleet_daily_closures;
+  rejected boolean := false;
 begin
   v_close := public.close_fleet_daily_closure(
     '99990000-0000-4000-8000-000000000021','2026-12-08',
