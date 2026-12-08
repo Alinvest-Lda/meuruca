@@ -58,7 +58,7 @@ A percentagem representa a cobertura dos critérios acima, não a conclusão do 
 - `013`: fundação operacional da frota e atribuição financeira; `014`: manutenção e combustível; `015`: incidentes; `016`: ciclo de vida de viaturas/motoristas; `017`: fechos diários persistidos e trilho de auditoria.
 - A migration `017` mantém snapshots imutáveis enquanto fechados e permite reabertura apenas por RPC autorizada, com motivo e evento de auditoria.
 - A base Supabase principal `felyxaphbospeubunieb` continua sem migrations M2 aplicadas. A consulta ao histórico confirmou que a versão aplicada mais recente é `20261207220030`.
-- Existem migrations M1 adicionais no repositório, de `20261208000100` a `20261208001200`, que ainda não constam no histórico do Supabase principal. Devem ser revistas e aplicadas na ordem correcta antes das migrations M2 `013` a `017`.
+- Existem migrations M1 adicionais no repositório (`20261208000100` a `20261208000600` e `20261208000800` a `20261208001200`) que ainda não constam no histórico do Supabase principal. Devem ser revistas e aplicadas na ordem correcta antes das migrations M2 `013` a `017`.
 - O teste SQL de fecho diário foi ajustado para preparar uma subscrição activa de teste e usar a data corrente de `Africa/Maputo`, porque o controlo de subscrição M1 bloqueia operações da aplicação sem período válido.
 - Nenhuma migration foi aplicada à base principal. O frontend não deve ser considerado operacional contra as novas tabelas até a cadeia completa ser validada e aplicada.
 ## Regras
