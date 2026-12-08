@@ -143,3 +143,27 @@ export interface FleetFuelRecord {
   notes: string | null;
   created_at: string;
 }
+
+
+export type FleetIncidentType = "accident" | "damage" | "breakdown" | "theft" | "traffic_fine" | "safety" | "other";
+export type FleetIncidentSeverity = "low" | "medium" | "high" | "critical";
+export type FleetIncidentStatus = "reported" | "investigating" | "resolved" | "closed";
+export interface FleetIncident {
+  id: string;
+  organization_id: string;
+  vehicle_id: string;
+  driver_id: string | null;
+  incident_type: FleetIncidentType;
+  severity: FleetIncidentSeverity;
+  status: FleetIncidentStatus;
+  occurred_at: string;
+  location_label: string | null;
+  description: string;
+  people_involved: string | null;
+  evidence_reference: string | null;
+  resolution_notes: string | null;
+  resolved_at: string | null;
+  reported_by: string;
+  created_at: string;
+  updated_at: string;
+}
