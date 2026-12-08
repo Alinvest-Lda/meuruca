@@ -15,7 +15,7 @@ const base: FleetFinancialAttribution = {
   source_type: "cash", payment_transaction_id: null, vehicle_id: "vehicle-1",
   driver_id: null, activity_id: null, amount: 500, currency: "MZN",
   occurred_at: "2026-12-01T10:00:00.000Z", description: "Receita de viagem",
-  status: "confirmed", voided_at: null, voided_by: null, void_reason: null,
+  status: "confirmed", payment_status: null, voided_at: null, voided_by: null, void_reason: null,
 };
 
 describe("fleet domain validation", () => {
@@ -92,6 +92,23 @@ describe("vehicle financial summary", () => {
       .toEqual([{
         vehicleId: "vehicle-1", incomeMzn: 500, expenseMzn: 100, netMzn: 400, records: 2,
       }]);
+  });
+
+  it("excludes provider-reversed payments from vehicle and driver results", () => {
+    const records = [
+      { ...base, id: "manual", amount: 300, source_type: "cash" as const },
+      { ...base, id: "paid", amount: 700, source_type: "payment" as const,
+        payment_transaction_id: "payment-1", payment_status: "succeeded" as const,
+        driver_id: "driver-1" },
+      { ...base, id: "reversed", amount: 900, source_type: "payment" as const,
+        payment_transaction_id: "payment-2", payment_status: "reversed" as const,
+        driver_id: "driver-1" },
+    ] as FleetFinancialAttribution[];
+
+    expect(summarizeVehicleFinancials(records, "2026-12-01T00:00:00.000Z", "2027-01-01T00:00:00.000Z"))
+      .toEqual([{ vehicleId: "vehicle-1", incomeMzn: 1000, expenseMzn: 0, netMzn: 1000, records: 2 }]);
+    expect(summarizeDriverFinancials(records, "2026-12-01T00:00:00.000Z", "2027-01-01T00:00:00.000Z"))
+      .toEqual([{ driverId: "driver-1", incomeMzn: 700, expenseMzn: 0, netMzn: 700, records: 1 }]);
   });
 
   it("rejects an invalid reporting period", () => {
