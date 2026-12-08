@@ -1,5 +1,6 @@
 import {
   assertOrganizationId,
+  calculateFuelEfficiency,
   summarizeVehicleFinancials,
   summarizeDriverFinancials,
   validateDriverInput,
@@ -20,6 +21,21 @@ const base: FleetFinancialAttribution = {
 };
 
 describe("fleet domain validation", () => {
+  it("calculates consumption only between two full-tank fills", () => {
+    expect(calculateFuelEfficiency(
+      { odometer_reading: 10000, is_full_tank: true },
+      { odometer_reading: 10400, litres: 40, is_full_tank: true },
+    )).toBe(10);
+    expect(calculateFuelEfficiency(
+      { odometer_reading: 10000, is_full_tank: false },
+      { odometer_reading: 10400, litres: 40, is_full_tank: true },
+    )).toBeNull();
+    expect(() => calculateFuelEfficiency(
+      { odometer_reading: 10400, is_full_tank: true },
+      { odometer_reading: 10300, litres: 40, is_full_tank: true },
+    )).toThrow();
+  });
+
   it("accepts a valid vehicle registration and year", () => {
     expect(() => validateVehicleInput({ registrationNumber: "AAA-123-MZ", manufactureYear: 2020 })).not.toThrow();
   });
