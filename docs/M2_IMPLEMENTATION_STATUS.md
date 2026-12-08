@@ -14,12 +14,12 @@ Concluir a operação diária de viaturas e motoristas: cadastro, afectações, 
 |---|---:|---:|---:|
 | Cadastro e ciclo de vida de viaturas/motoristas | 15% | 80% | 12,0% |
 | Afectações e histórico | 15% | 65% | 9,8% |
-| Actividades operacionais | 20% | 45% | 9,0% |
+| Actividades operacionais | 20% | 60% | 12,0% |
 | Manutenção, combustível e incidentes | 15% | 0% | 0,0% |
 | Receitas e despesas operacionais | 15% | 35% | 5,3% |
 | Relatórios operacionais | 10% | 30% | 3,0% |
 | RLS, testes integrados e evidências M2 | 10% | 10% | 1,0% |
-| **Total** | **100%** |  | **40,1%** |
+| **Total** | **100%** |  | **43,1%** |
 
 A percentagem representa a cobertura dos critérios acima, não a conclusão do milestone. Só aumenta após implementação e validação verificável.
 
@@ -37,13 +37,15 @@ A percentagem representa a cobertura dos critérios acima, não a conclusão do 
 1. Removido o limite silencioso de 100 registos nas consultas de viaturas, motoristas, actividades e afectações: todas usam paginação por intervalos, com ordenação estável.
 2. A consulta de afectações passou a suportar o histórico completo.
 3. A interface permite alternar entre afectações activas e histórico, mostrando as datas de início e encerramento.
+4. Actividades operacionais: criação como planeada ou em curso, início de actividade planeada, conclusão e cancelamento com motivo obrigatório guardado nas observações; registo e consulta de origem, destino, referência externa e notas.
+5. CI do bloco funcional: TypeScript, Jest e build Web aprovados no commit `d00be4075ecc24c66ffcf47108a11693c0e61b77`.
 
 ## Pendências prioritárias
 1. Manutenção preventiva/correctiva: ordens, quilometragem, custos, fornecedor, estado e próxima revisão.
 2. Abastecimentos: litros, preço unitário, total, odómetro, posto e consumo por distância, sem misturar abastecimento com despesa genérica.
 3. Incidentes: tipo, gravidade, data/local, envolvidos, descrição, estado e anexos.
 4. Ciclo de vida de viaturas e motoristas: activar/inactivar/suspender, actualização de dados e histórico.
-5. Actividades: planeamento, cancelamento justificado, origem/destino, referência externa e validação de odómetro sequencial.
+5. Actividades: calendário com data/hora programada, validação de odómetro sequencial e regras adicionais de alteração após início. O estado planeado, início, conclusão, cancelamento justificado, origem/destino, referência externa e observações já estão disponíveis.
 6. Fecho operacional diário e relatórios de receitas, custos, quilometragem e utilização.
 7. Testes RLS por papel e organização, execução do smoke SQL em ambiente descartável e testes integrados.
 8. Confirmar a aplicação das migrations M2 apenas em ambiente de desenvolvimento; não aplicar em produção nesta fase.
