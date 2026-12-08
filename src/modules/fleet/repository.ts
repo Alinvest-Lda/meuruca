@@ -190,16 +190,32 @@ export async function listFleetFinancialAttributions(
   // Read the live payment state with each attribution. A provider reversal can
   // arrive after the original attribution was created; the immutable attribution
   // row alone is therefore not sufficient to determine report eligibility.
-  let query = client.from("fleet_financial_attributions")
-    .select("*, payment_transactions(status)")
-    .eq("organization_id", organizationId)
-    .order("occurred_at", { ascending: false });
-  if (options.vehicleId) query = query.eq("vehicle_id", options.vehicleId);
-  if (options.from) query = query.gte("occurred_at", options.from);
-  if (options.to) query = query.lt("occurred_at", options.to);
-  const { data, error } = await query.limit(500);
-  throwIfError(error);
-  return (data ?? []).map((row: any) => ({
+  const pageSize = 500;
+  const records: any[] = [];
+  let page = 0;
+
+  // Reports must not silently omit older movements when an organization has
+  // more than one page of financial history. Stable ordering avoids duplicate
+  // or skipped rows when timestamps are equal.
+  while (true) {
+    let query = client.from("fleet_financial_attributions")
+      .select("*, payment_transactions(status)")
+      .eq("organization_id", organizationId)
+      .order("occurred_at", { ascending: false })
+      .order("id", { ascending: false });
+    if (options.vehicleId) query = query.eq("vehicle_id", options.vehicleId);
+    if (options.from) query = query.gte("occurred_at", options.from);
+    if (options.to) query = query.lt("occurred_at", options.to);
+
+    const { data, error } = await query.range(page * pageSize, (page + 1) * pageSize - 1);
+    throwIfError(error);
+    const batch = data ?? [];
+    records.push(...batch);
+    if (batch.length < pageSize) break;
+    page += 1;
+  }
+
+  return records.map((row: any) => ({
     ...row,
     payment_status: row.payment_transactions?.status ?? null,
     payment_transactions: undefined,
