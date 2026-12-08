@@ -1,0 +1,59 @@
+# M2 — Estado de implementação
+
+**Branch:** `feature/M2-operations`  
+**Base:** `main` em `f1821cc161ec8299b7e3a95a199789310788c9d2`  
+**Último commit:** `3425e287a1f02529a8f1ba04af21fa4ba62d9dd2`  
+**Estado:** em desenvolvimento; não integrado na main.
+
+## Objectivo
+Concluir a operação diária de viaturas e motoristas: cadastro, afectações, actividades, ocorrências, manutenção, custos e receitas, histórico e relatórios.
+
+## Critérios ponderados de fecho
+
+| Critério | Peso | Progresso actual | Contributo |
+|---|---:|---:|---:|
+| Cadastro e ciclo de vida de viaturas/motoristas | 15% | 80% | 12,0% |
+| Afectações e histórico | 15% | 65% | 9,8% |
+| Actividades operacionais | 20% | 45% | 9,0% |
+| Manutenção, combustível e incidentes | 15% | 0% | 0,0% |
+| Receitas e despesas operacionais | 15% | 35% | 5,3% |
+| Relatórios operacionais | 10% | 30% | 3,0% |
+| RLS, testes integrados e evidências M2 | 10% | 10% | 1,0% |
+| **Total** | **100%** |  | **40,1%** |
+
+A percentagem representa a cobertura dos critérios acima, não a conclusão do milestone. Só aumenta após implementação e validação verificável.
+
+## Já disponível na base integrada
+- Registo de viaturas e motoristas.
+- Afectação exclusiva de um motorista activo por viatura e de uma viatura activa por motorista.
+- Registo e conclusão de viagens, entregas, aluguer e transporte privado.
+- Leituras de odómetro e validação cronológica.
+- Registo de receitas e despesas manuais por viatura, motorista e actividade.
+- Resumos financeiros por período e exclusão de movimentos anulados ou pagamentos estornados.
+- RLS por organização, papéis e estado de subscrição.
+- Teste SQL de smoke M2 preparado, mas ainda não executado.
+
+## Intervenção M2 em curso
+1. Removido o limite silencioso de 100 registos nas consultas de viaturas, motoristas, actividades e afectações: todas usam paginação por intervalos, com ordenação estável.
+2. A consulta de afectações passou a suportar o histórico completo.
+3. A interface permite alternar entre afectações activas e histórico, mostrando as datas de início e encerramento.
+
+## Pendências prioritárias
+1. Manutenção preventiva/correctiva: ordens, quilometragem, custos, fornecedor, estado e próxima revisão.
+2. Abastecimentos: litros, preço unitário, total, odómetro, posto e consumo por distância, sem misturar abastecimento com despesa genérica.
+3. Incidentes: tipo, gravidade, data/local, envolvidos, descrição, estado e anexos.
+4. Ciclo de vida de viaturas e motoristas: activar/inactivar/suspender, actualização de dados e histórico.
+5. Actividades: planeamento, cancelamento justificado, origem/destino, referência externa e validação de odómetro sequencial.
+6. Fecho operacional diário e relatórios de receitas, custos, quilometragem e utilização.
+7. Testes RLS por papel e organização, execução do smoke SQL em ambiente descartável e testes integrados.
+8. Confirmar a aplicação das migrations M2 apenas em ambiente de desenvolvimento; não aplicar em produção nesta fase.
+
+## Dependências de ambiente
+A base Supabase principal `felyxaphbospeubunieb` está activa, mas a listagem de migrations confirma que a migration M2 `20261208000700` ainda não foi aplicada. O frontend publicado não deve ser considerado operacional contra esta base até a migração ser validada e aplicada num ambiente apropriado.
+
+## Regras
+- Não iniciar cobranças ou desembolsos reais no âmbito M2.
+- Não substituir lançamentos contabilísticos por simples registos operacionais.
+- Nunca eliminar movimentos financeiros; usar anulação auditável ou estorno conforme a origem.
+- Não permitir que o cliente escolha livremente o papel de acesso.
+- Deploy apenas em marcos; PR para integração; produção após critérios e aprovação.
