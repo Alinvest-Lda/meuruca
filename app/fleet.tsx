@@ -9,13 +9,16 @@ import {
   createFleetActivity, createFleetAssignment, createFleetDriver, createFleetVehicle,
   listFleetActivities, listFleetAssignments, listFleetDrivers,
   listFleetFinancialAttributions, listFleetVehicles, startFleetActivity, cancelFleetActivity,
+  createFleetMaintenanceOrder, listFleetMaintenanceOrders, updateFleetMaintenanceStatus,
+  createFleetFuelRecord, listFleetFuelRecords,
 } from "@/modules/fleet/repository";
-import { summarizeDriverFinancials, summarizeVehicleFinancials } from "@/modules/fleet/domain";
+import { calculateFuelEfficiency, summarizeDriverFinancials, summarizeVehicleFinancials } from "@/modules/fleet/domain";
 import type {
   FleetActivity, FleetActivityType, FleetDriver, FleetPurposeCode, FleetVehicle, FleetVehicleAssignment, FleetVehicleType,
+  FleetMaintenanceOrder, FleetFuelRecord, FleetFuelType,
 } from "@/modules/fleet/types";
 
-type Tab = "vehicles" | "drivers" | "activities" | "finance";
+type Tab = "vehicles" | "drivers" | "activities" | "maintenance" | "finance";
 
 const activityLabels: Record<FleetActivityType, string> = {
   trip: "Viagem", delivery: "Entrega", rental: "Aluguer",
@@ -64,6 +67,8 @@ export default function FleetScreen() {
   const [activities, setActivities] = useState<FleetActivity[]>([]);
   const [assignments, setAssignments] = useState<FleetVehicleAssignment[]>([]);
   const [financial, setFinancial] = useState<Awaited<ReturnType<typeof listFleetFinancialAttributions>>>([]);
+  const [maintenanceOrders, setMaintenanceOrders] = useState<FleetMaintenanceOrder[]>([]);
+  const [fuelRecords, setFuelRecords] = useState<FleetFuelRecord[]>([]);
   const [userId, setUserId] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -96,6 +101,24 @@ export default function FleetScreen() {
   const [financialAmount, setFinancialAmount] = useState("");
   const [financialDescription, setFinancialDescription] = useState("");
   const [financialActivityId, setFinancialActivityId] = useState("");
+  const [maintenanceVehicleId, setMaintenanceVehicleId] = useState("");
+  const [maintenanceType, setMaintenanceType] = useState<"preventive" | "corrective">("preventive");
+  const [maintenanceTitle, setMaintenanceTitle] = useState("");
+  const [maintenanceDescription, setMaintenanceDescription] = useState("");
+  const [maintenanceSupplier, setMaintenanceSupplier] = useState("");
+  const [maintenanceOdometer, setMaintenanceOdometer] = useState("");
+  const [maintenanceCost, setMaintenanceCost] = useState("");
+  const [maintenanceNextOdometer, setMaintenanceNextOdometer] = useState("");
+  const [maintenanceNextDate, setMaintenanceNextDate] = useState("");
+  const [fuelVehicleId, setFuelVehicleId] = useState("");
+  const [fuelDriverId, setFuelDriverId] = useState("");
+  const [fuelOdometer, setFuelOdometer] = useState("");
+  const [fuelType, setFuelType] = useState<FleetFuelType>("diesel");
+  const [fuelLitres, setFuelLitres] = useState("");
+  const [fuelUnitPrice, setFuelUnitPrice] = useState("");
+  const [fuelStation, setFuelStation] = useState("");
+  const [fuelReceipt, setFuelReceipt] = useState("");
+  const [fuelFullTank, setFuelFullTank] = useState(false);
   const [reportMonth, setReportMonth] = useState(() => {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
@@ -104,18 +127,22 @@ export default function FleetScreen() {
   const reload = useCallback(async () => {
     if (!supabase || !organizationId) return;
     const { from, to } = getMonthRange(reportMonth);
-    const [vehicleRows, driverRows, activityRows, assignmentRows, financialRows] = await Promise.all([
+    const [vehicleRows, driverRows, activityRows, assignmentRows, financialRows, maintenanceRows, fuelRows] = await Promise.all([
       listFleetVehicles(supabase, organizationId),
       listFleetDrivers(supabase, organizationId),
       listFleetActivities(supabase, organizationId),
       listFleetAssignments(supabase, organizationId, { includeClosed: showAssignmentHistory }),
       listFleetFinancialAttributions(supabase, organizationId, { from, to }),
+      listFleetMaintenanceOrders(supabase, organizationId),
+      listFleetFuelRecords(supabase, organizationId),
     ]);
     setVehicles(vehicleRows);
     setDrivers(driverRows);
     setActivities(activityRows);
     setAssignments(assignmentRows);
     setFinancial(financialRows);
+    setMaintenanceOrders(maintenanceRows);
+    setFuelRecords(fuelRows);
   }, [organizationId, reportMonth, showAssignmentHistory]);
 
   useEffect(() => {
@@ -224,6 +251,40 @@ export default function FleetScreen() {
     setCancellationReasonByActivity((current) => ({ ...current, [activityId]: "" }));
   }, "Actividade cancelada. O motivo ficou guardado no histórico.");
 
+  const saveMaintenanceOrder = () => runSave(async () => {
+    if (!supabase || !organizationId || !userId) throw new Error("A sessão ou organização não está disponível.");
+    if (!maintenanceVehicleId) throw new Error("Seleccione a viatura para a manutenção.");
+    await createFleetMaintenanceOrder(supabase, {
+      organizationId, vehicleId: maintenanceVehicleId, orderType: maintenanceType,
+      title: maintenanceTitle, description: maintenanceDescription, supplierName: maintenanceSupplier,
+      odometerReading: maintenanceOdometer.trim() ? Number(maintenanceOdometer.replace(",", ".")) : null,
+      costAmount: maintenanceCost.trim() ? Number(maintenanceCost.replace(",", ".")) : 0,
+      nextServiceOdometer: maintenanceNextOdometer.trim() ? Number(maintenanceNextOdometer.replace(",", ".")) : null,
+      nextServiceDate: maintenanceNextDate || null, createdBy: userId,
+    });
+    setMaintenanceTitle(""); setMaintenanceDescription(""); setMaintenanceSupplier("");
+    setMaintenanceOdometer(""); setMaintenanceCost(""); setMaintenanceNextOdometer(""); setMaintenanceNextDate("");
+  }, "Ordem de manutenção registada.");
+
+  const changeMaintenanceStatus = (orderId: string, status: FleetMaintenanceOrder["status"]) => runSave(async () => {
+    if (!supabase || !organizationId) throw new Error("A sessão ou organização não está disponível.");
+    await updateFleetMaintenanceStatus(supabase, { organizationId, orderId, status });
+  }, status === "completed" ? "Manutenção concluída." : status === "in_progress" ? "Manutenção iniciada." : "Ordem actualizada.");
+
+  const saveFuelRecord = () => runSave(async () => {
+    if (!supabase || !organizationId || !userId) throw new Error("A sessão ou organização não está disponível.");
+    if (!fuelVehicleId) throw new Error("Seleccione a viatura abastecida.");
+    await createFleetFuelRecord(supabase, {
+      organizationId, vehicleId: fuelVehicleId, driverId: fuelDriverId || null,
+      odometerReading: Number(fuelOdometer.replace(",", ".")), fuelType,
+      litres: Number(fuelLitres.replace(",", ".")), unitPrice: Number(fuelUnitPrice.replace(",", ".")),
+      stationName: fuelStation, receiptReference: fuelReceipt, isFullTank: fuelFullTank,
+      createdBy: userId,
+    });
+    setFuelOdometer(""); setFuelLitres(""); setFuelUnitPrice(""); setFuelStation(""); setFuelReceipt("");
+    setFuelFullTank(false);
+  }, "Abastecimento registado. O total foi calculado e o odómetro validado pelo servidor.");
+
   const saveFinancialRecord = () => runSave(async () => {
     if (!supabase || !organizationId || !userId) throw new Error("A sessão ou organização não está disponível.");
     if (!selectedVehicleId) throw new Error("Seleccione a viatura associada ao movimento.");
@@ -279,7 +340,7 @@ export default function FleetScreen() {
       <View style={s.tabs}>
         {([
           ["vehicles", "Viaturas"], ["drivers", "Motoristas"],
-          ["activities", "Actividades"], ["finance", "Resultados"],
+          ["activities", "Actividades"], ["maintenance", "Manutenção e combustível"], ["finance", "Resultados"],
         ] as [Tab, string][]).map(([value, label]) => (
           <Pressable key={value} onPress={() => setTab(value)} style={[s.tab, tab === value && s.activeTab]}>
             <Text style={[s.tabText, tab === value && s.activeTabText]}>{label}</Text>
@@ -401,6 +462,82 @@ export default function FleetScreen() {
             </View>;
           })}
           {activities.length === 0 ? <Text style={s.empty}>Ainda não existem actividades registadas.</Text> : null}
+        </> : null}
+
+        {tab === "maintenance" ? <>
+          <Text style={s.sectionTitle}>Registar ordem de manutenção</Text>
+          <Text style={s.body}>Registe intervenções preventivas e correctivas, custos e próxima revisão. Estes custos operacionais ficam separados dos movimentos contabilísticos.</Text>
+          <Text style={s.fieldLabel}>Viatura</Text>
+          {vehicles.map((vehicle) => <Pressable key={vehicle.id} onPress={() => setMaintenanceVehicleId(vehicle.id)} style={[s.item, maintenanceVehicleId === vehicle.id && s.selectedItem]}><Text style={s.itemTitle}>{vehicle.registration_number}</Text></Pressable>)}
+          <Text style={s.fieldLabel}>Tipo de manutenção</Text>
+          <View style={s.chips}>{(["preventive", "corrective"] as const).map((value) => <Pressable key={value} onPress={() => setMaintenanceType(value)} style={[s.chip, maintenanceType === value && s.selectedChip]}><Text style={[s.chipText, maintenanceType === value && s.selectedChipText]}>{value === "preventive" ? "Preventiva" : "Correctiva"}</Text></Pressable>)}</View>
+          <TextInput accessibilityLabel="Intervenção" placeholder="Intervenção (ex.: mudança de óleo)" value={maintenanceTitle} onChangeText={setMaintenanceTitle} style={s.input} />
+          <TextInput accessibilityLabel="Descrição da manutenção" placeholder="Descrição e peças utilizadas (opcional)" value={maintenanceDescription} onChangeText={setMaintenanceDescription} style={s.input} multiline />
+          <TextInput accessibilityLabel="Fornecedor da manutenção" placeholder="Oficina / fornecedor (opcional)" value={maintenanceSupplier} onChangeText={setMaintenanceSupplier} style={s.input} />
+          <View style={s.row}>
+            <TextInput accessibilityLabel="Odómetro da manutenção" placeholder="Odómetro (km)" value={maintenanceOdometer} onChangeText={setMaintenanceOdometer} keyboardType="decimal-pad" style={[s.input, s.half]} />
+            <TextInput accessibilityLabel="Custo da manutenção" placeholder="Custo (MZN)" value={maintenanceCost} onChangeText={setMaintenanceCost} keyboardType="decimal-pad" style={[s.input, s.half]} />
+          </View>
+          <Text style={s.fieldLabel}>Próxima revisão (opcional)</Text>
+          <View style={s.row}>
+            <TextInput accessibilityLabel="Próxima revisão em quilómetros" placeholder="Quilometragem (km)" value={maintenanceNextOdometer} onChangeText={setMaintenanceNextOdometer} keyboardType="decimal-pad" style={[s.input, s.half]} />
+            <TextInput accessibilityLabel="Data da próxima revisão" placeholder="AAAA-MM-DD" value={maintenanceNextDate} onChangeText={setMaintenanceNextDate} style={[s.input, s.half]} />
+          </View>
+          <Pressable style={s.primary} onPress={saveMaintenanceOrder} disabled={saving || !maintenanceVehicleId || maintenanceTitle.trim().length < 3}>
+            {saving ? <ActivityIndicator color="#FFF" /> : <Text style={s.primaryText}>Guardar ordem de manutenção</Text>}
+          </Pressable>
+          <Text style={s.sectionTitle}>Histórico de manutenção ({maintenanceOrders.length})</Text>
+          {maintenanceOrders.map((order) => {
+            const vehicle = vehicles.find((item) => item.id === order.vehicle_id);
+            return <View key={order.id} style={s.item}>
+              <Text style={s.itemTitle}>{order.title} · {vehicle?.registration_number || "Viatura"}</Text>
+              <Text style={s.itemMeta}>{order.order_type === "preventive" ? "Preventiva" : "Correctiva"} · {order.status === "planned" ? "Planeada" : order.status === "in_progress" ? "Em curso" : order.status === "completed" ? "Concluída" : "Cancelada"}</Text>
+              {order.supplier_name ? <Text style={s.itemMeta}>Fornecedor: {order.supplier_name}</Text> : null}
+              <Text style={s.itemMeta}>Custo: {money.format(order.cost_amount)}</Text>
+              {order.next_service_odometer != null || order.next_service_date ? <Text style={s.itemMeta}>Próxima revisão: {order.next_service_odometer != null ? order.next_service_odometer.toLocaleString("pt-MZ") + " km" : ""}{order.next_service_date ? " · " + new Date(order.next_service_date + "T00:00:00").toLocaleDateString("pt-MZ") : ""}</Text> : null}
+              {order.status === "planned" ? <Pressable onPress={() => changeMaintenanceStatus(order.id, "in_progress")} disabled={saving} style={s.smallAction}><Text style={s.smallActionText}>Iniciar intervenção</Text></Pressable> : null}
+              {order.status === "in_progress" ? <Pressable onPress={() => changeMaintenanceStatus(order.id, "completed")} disabled={saving} style={s.smallAction}><Text style={s.smallActionText}>Concluir intervenção</Text></Pressable> : null}
+            </View>;
+          })}
+          {maintenanceOrders.length === 0 ? <Text style={s.empty}>Ainda não existem ordens de manutenção.</Text> : null}
+
+          <Text style={s.sectionTitle}>Registar abastecimento</Text>
+          <Text style={s.body}>O total é calculado automaticamente a partir da quantidade e do preço unitário. O sistema não permite regredir a leitura do odómetro.</Text>
+          <Text style={s.fieldLabel}>Viatura abastecida</Text>
+          {vehicles.map((vehicle) => <Pressable key={vehicle.id} onPress={() => setFuelVehicleId(vehicle.id)} style={[s.item, fuelVehicleId === vehicle.id && s.selectedItem]}><Text style={s.itemTitle}>{vehicle.registration_number}</Text></Pressable>)}
+          <Text style={s.fieldLabel}>Motorista (opcional)</Text>
+          {drivers.map((driver) => <Pressable key={driver.id} onPress={() => setFuelDriverId(driver.id)} style={[s.item, fuelDriverId === driver.id && s.selectedItem]}><Text style={s.itemTitle}>{driver.full_name}</Text></Pressable>)}
+          <Text style={s.fieldLabel}>Combustível</Text>
+          <View style={s.chips}>{(["diesel", "petrol", "electric", "lpg", "other"] as const).map((value) => <Pressable key={value} onPress={() => setFuelType(value)} style={[s.chip, fuelType === value && s.selectedChip]}><Text style={[s.chipText, fuelType === value && s.selectedChipText]}>{value === "diesel" ? "Gasóleo" : value === "petrol" ? "Gasolina" : value === "electric" ? "Electricidade" : value === "lpg" ? "GPL" : "Outro"}</Text></Pressable>)}</View>
+          <View style={s.row}>
+            <TextInput accessibilityLabel="Odómetro no abastecimento" placeholder="Odómetro (km)" value={fuelOdometer} onChangeText={setFuelOdometer} keyboardType="decimal-pad" style={[s.input, s.half]} />
+            <TextInput accessibilityLabel="Quantidade abastecida" placeholder="Quantidade (L/kWh)" value={fuelLitres} onChangeText={setFuelLitres} keyboardType="decimal-pad" style={[s.input, s.half]} />
+          </View>
+          <TextInput accessibilityLabel="Preço unitário do combustível" placeholder="Preço por litro/unidade (MZN)" value={fuelUnitPrice} onChangeText={setFuelUnitPrice} keyboardType="decimal-pad" style={s.input} />
+          <TextInput accessibilityLabel="Posto de abastecimento" placeholder="Posto de abastecimento (opcional)" value={fuelStation} onChangeText={setFuelStation} style={s.input} />
+          <TextInput accessibilityLabel="Referência do recibo" placeholder="Referência do recibo (opcional)" value={fuelReceipt} onChangeText={setFuelReceipt} style={s.input} />
+          <Pressable onPress={() => setFuelFullTank((current) => !current)} style={s.chip}>
+            <Text style={s.chipText}>{fuelFullTank ? "✓ Depósito cheio" : "Marcar como depósito cheio"}</Text>
+          </Pressable>
+          <Text style={s.itemMeta}>A estimativa de consumo (km/L) só será apresentada entre dois abastecimentos consecutivos de depósito cheio.</Text>
+          <Text style={s.body}>Total estimado: {money.format((Number(fuelLitres.replace(",", ".")) || 0) * (Number(fuelUnitPrice.replace(",", ".")) || 0))}</Text>
+          <Pressable style={s.primary} onPress={saveFuelRecord} disabled={saving || !fuelVehicleId || !fuelOdometer.trim() || !fuelLitres.trim() || !fuelUnitPrice.trim()}>
+            {saving ? <ActivityIndicator color="#FFF" /> : <Text style={s.primaryText}>Guardar abastecimento</Text>}
+          </Pressable>
+          <Text style={s.sectionTitle}>Histórico de abastecimentos ({fuelRecords.length})</Text>
+          {fuelRecords.slice(0, 30).map((record) => {
+            const vehicle = vehicles.find((item) => item.id === record.vehicle_id);
+            const previousFull = fuelRecords.filter((item) => item.vehicle_id === record.vehicle_id && item.is_full_tank && item.odometer_reading < record.odometer_reading).sort((a,b) => b.odometer_reading-a.odometer_reading)[0];
+            const efficiency = previousFull && record.is_full_tank ? calculateFuelEfficiency(previousFull, record) : null;
+            return <View key={record.id} style={s.item}>
+              <Text style={s.itemTitle}>{vehicle?.registration_number || "Viatura"} · {record.fuel_type === "diesel" ? "Gasóleo" : record.fuel_type === "petrol" ? "Gasolina" : record.fuel_type === "electric" ? "Electricidade" : record.fuel_type === "lpg" ? "GPL" : "Outro"}</Text>
+              <Text style={s.itemMeta}>{new Date(record.filled_at).toLocaleDateString("pt-MZ")} · {record.odometer_reading.toLocaleString("pt-MZ")} km</Text>
+              <Text style={s.itemMeta}>{record.litres} L/unid. · {money.format(record.total_amount)} · {record.station_name || "Posto não indicado"}</Text>
+              {efficiency != null ? <Text style={s.net}>Consumo médio: {efficiency} km/L</Text> : null}
+              {record.is_full_tank ? <Text style={s.itemMeta}>Depósito cheio</Text> : null}
+            </View>;
+          })}
+          {fuelRecords.length === 0 ? <Text style={s.empty}>Ainda não existem abastecimentos.</Text> : null}
         </> : null}
 
         {tab === "finance" ? <>
