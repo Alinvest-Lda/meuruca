@@ -48,6 +48,8 @@ export interface FleetActivity {
   completed_at: string | null;
   origin_label: string | null;
   destination_label: string | null;
+  external_reference: string | null;
+  notes: string | null;
   odometer_start: number | null;
   odometer_end: number | null;
 }
