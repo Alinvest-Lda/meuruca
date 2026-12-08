@@ -737,7 +737,7 @@ export default function FleetScreen() {
           <Text style={s.sectionTitle}>Fecho operacional diário</Text>
           <Text style={s.body}>Resumo da actividade e dos movimentos do dia. O resultado financeiro considera apenas movimentos confirmados e não estornados; combustível e manutenção são apresentados separadamente para evitar dupla contagem.</Text>
           <Text style={s.fieldLabel}>Data do fecho</Text>
-          <TextInput accessibilityLabel="Data do fecho diário" placeholder="AAAA-MM-DD" value={dailyReportDate} onChangeText={setDailyReportDate} style={s.input} />
+          <TextInput accessibilityLabel="Data do fecho diário" placeholder="AAAA-MM-DD" value={dailyReportDate} onChangeText={(value) => { setDailyReportDate(value); if (/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) setReportMonth(value.slice(0, 7)); }} style={s.input} />
           <View style={s.row}>
             <View style={[s.item, { flex: 1 }]}><Text style={s.itemMeta}>Viaturas utilizadas</Text><Text style={s.itemTitle}>{dailyReport.activeVehicleCount}</Text></View>
             <View style={[s.item, { flex: 1 }]}><Text style={s.itemMeta}>Actividades iniciadas</Text><Text style={s.itemTitle}>{dailyReport.activitiesStarted.length}</Text></View>
