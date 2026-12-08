@@ -8,7 +8,7 @@ import {
   closeFleetAssignment, completeFleetActivity, createFleetFinancialAttribution,
   createFleetActivity, createFleetAssignment, createFleetDriver, createFleetVehicle,
   listFleetActivities, listFleetAssignments, listFleetDrivers,
-  listFleetFinancialAttributions, listFleetVehicles,
+  listFleetFinancialAttributions, listFleetVehicles, startFleetActivity, cancelFleetActivity,
 } from "@/modules/fleet/repository";
 import { summarizeDriverFinancials, summarizeVehicleFinancials } from "@/modules/fleet/domain";
 import type {
@@ -82,6 +82,12 @@ export default function FleetScreen() {
   const [selectedVehicleId, setSelectedVehicleId] = useState("");
   const [selectedDriverId, setSelectedDriverId] = useState("");
   const [activityType, setActivityType] = useState<FleetActivityType>("trip");
+  const [activityStatus, setActivityStatus] = useState<"planned" | "in_progress">("in_progress");
+  const [activityOrigin, setActivityOrigin] = useState("");
+  const [activityDestination, setActivityDestination] = useState("");
+  const [activityReference, setActivityReference] = useState("");
+  const [activityNotes, setActivityNotes] = useState("");
+  const [cancellationReasonByActivity, setCancellationReasonByActivity] = useState<Record<string, string>>({});
   const [odometerStart, setOdometerStart] = useState("");
   const [odometerEndByActivity, setOdometerEndByActivity] = useState<Record<string, string>>({});
   const [financialRecordType, setFinancialRecordType] = useState<"income" | "expense">("income");
@@ -185,18 +191,38 @@ export default function FleetScreen() {
     });
   }, "Afectação registada. A viatura e o motorista ficam associados.");
 
-  const startActivity = () => runSave(async () => {
+  const saveActivity = () => runSave(async () => {
     if (!supabase || !organizationId || !userId || !selectedVehicleId) {
       throw new Error("Seleccione a viatura da actividade.");
     }
     await createFleetActivity(supabase, {
       organizationId, vehicleId: selectedVehicleId,
       driverId: selectedDriverId || null,
-      activityType, status: "in_progress", startedAt: new Date().toISOString(),
+      activityType, status: activityStatus,
+      startedAt: activityStatus === "in_progress" ? new Date().toISOString() : null,
+      originLabel: activityOrigin,
+      destinationLabel: activityDestination,
+      externalReference: activityReference,
+      notes: activityNotes,
       odometerStart: odometerStart.trim() ? Number(odometerStart) : null,
       createdBy: userId,
     });
-  }, "Actividade iniciada com sucesso.");
+    setActivityOrigin(""); setActivityDestination(""); setActivityReference("");
+    setActivityNotes(""); setOdometerStart("");
+  }, activityStatus === "planned" ? "Actividade planeada com sucesso." : "Actividade iniciada com sucesso.");
+
+  const startPlannedActivity = (activityId: string) => runSave(async () => {
+    if (!supabase || !organizationId) throw new Error("A sessão ou organização não está disponível.");
+    await startFleetActivity(supabase, { organizationId, activityId });
+  }, "Actividade iniciada.");
+
+  const cancelActivity = (activityId: string) => runSave(async () => {
+    if (!supabase || !organizationId) throw new Error("A sessão ou organização não está disponível.");
+    await cancelFleetActivity(supabase, {
+      organizationId, activityId, reason: cancellationReasonByActivity[activityId] || "",
+    });
+    setCancellationReasonByActivity((current) => ({ ...current, [activityId]: "" }));
+  }, "Actividade cancelada. O motivo ficou guardado no histórico.");
 
   const saveFinancialRecord = () => runSave(async () => {
     if (!supabase || !organizationId || !userId) throw new Error("A sessão ou organização não está disponível.");
@@ -321,6 +347,18 @@ export default function FleetScreen() {
           {vehicles.map((vehicle) => <Pressable key={vehicle.id} onPress={() => setSelectedVehicleId(vehicle.id)} style={[s.item, selectedVehicleId === vehicle.id && s.selectedItem]}><Text style={s.itemTitle}>{vehicle.registration_number}</Text></Pressable>)}
           <Text style={s.fieldLabel}>Motorista (opcional)</Text>
           {drivers.map((driver) => <Pressable key={driver.id} onPress={() => setSelectedDriverId(selectedDriverId === driver.id ? "" : driver.id)} style={[s.item, selectedDriverId === driver.id && s.selectedItem]}><Text style={s.itemTitle}>{driver.full_name}</Text></Pressable>)}
+          <Text style={s.fieldLabel}>Estado inicial</Text>
+          <View style={s.chips}>
+            {(["in_progress", "planned"] as const).map((value) => (
+              <Pressable key={value} onPress={() => setActivityStatus(value)} style={[s.chip, activityStatus === value && s.selectedChip]}>
+                <Text style={[s.chipText, activityStatus === value && s.selectedChipText]}>{value === "planned" ? "Planear para depois" : "Iniciar agora"}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <TextInput accessibilityLabel="Origem" placeholder="Origem (opcional)" value={activityOrigin} onChangeText={setActivityOrigin} style={s.input} />
+          <TextInput accessibilityLabel="Destino" placeholder="Destino (opcional)" value={activityDestination} onChangeText={setActivityDestination} style={s.input} />
+          <TextInput accessibilityLabel="Referência externa" placeholder="Referência do cliente/serviço (opcional)" value={activityReference} onChangeText={setActivityReference} style={s.input} />
+          <TextInput accessibilityLabel="Notas da actividade" placeholder="Observações (opcional)" value={activityNotes} onChangeText={setActivityNotes} style={s.input} multiline />
           <TextInput accessibilityLabel="Odómetro inicial" placeholder="Odómetro inicial (opcional)" value={odometerStart} onChangeText={setOdometerStart} keyboardType="decimal-pad" style={s.input} />
           <Text style={s.fieldLabel}>Tipo de actividade</Text>
           <View style={s.chips}>{(Object.keys(activityLabels) as FleetActivityType[]).map((value) => (
@@ -330,8 +368,8 @@ export default function FleetScreen() {
           ))}</View>
           <Text style={s.selection}>Viatura: {selectedVehicle?.registration_number || "Por seleccionar"}</Text>
           <Text style={s.selection}>Motorista: {selectedDriver?.full_name || "Não seleccionado"}</Text>
-          <Pressable style={s.primary} onPress={startActivity} disabled={saving || !selectedVehicleId}>
-            {saving ? <ActivityIndicator color="#FFF" /> : <Text style={s.primaryText}>Iniciar actividade</Text>}
+          <Pressable style={s.primary} onPress={saveActivity} disabled={saving || !selectedVehicleId}>
+            {saving ? <ActivityIndicator color="#FFF" /> : <Text style={s.primaryText}>{activityStatus === "planned" ? "Guardar actividade planeada" : "Iniciar actividade"}</Text>}
           </Pressable>
           <Text style={s.sectionTitle}>Actividades recentes</Text>
           {activities.map((activity) => {
@@ -340,10 +378,24 @@ export default function FleetScreen() {
             return <View key={activity.id} style={s.item}>
               <Text style={s.itemTitle}>{activityLabels[activity.activity_type]} · {vehicle?.registration_number || "Viatura"}</Text>
               <Text style={s.itemMeta}>{driver?.full_name || "Sem motorista"} · {activity.status === "completed" ? "Concluída" : activity.status === "in_progress" ? "Em curso" : activity.status === "cancelled" ? "Cancelada" : "Planeada"}</Text>
+              {activity.origin_label || activity.destination_label ? <Text style={s.itemMeta}>{activity.origin_label || "Origem não indicada"} → {activity.destination_label || "Destino não indicado"}</Text> : null}
+              {activity.external_reference ? <Text style={s.itemMeta}>Referência: {activity.external_reference}</Text> : null}
+              {activity.notes ? <Text style={s.itemMeta}>Notas: {activity.notes}</Text> : null}
+              {activity.status === "planned" ? (
+                <Pressable onPress={() => startPlannedActivity(activity.id)} disabled={saving} style={s.smallAction}>
+                  <Text style={s.smallActionText}>Iniciar actividade planeada</Text>
+                </Pressable>
+              ) : null}
               {activity.status === "in_progress" ? <>
                 <TextInput accessibilityLabel="Odómetro final" placeholder="Odómetro final (opcional)" value={odometerEndByActivity[activity.id] || ""} onChangeText={(value) => setOdometerEndByActivity((current) => ({ ...current, [activity.id]: value }))} keyboardType="decimal-pad" style={s.input} />
                 <Pressable onPress={() => finishActivity(activity.id)} disabled={saving} style={s.smallAction}>
                   <Text style={s.smallActionText}>Concluir actividade</Text>
+                </Pressable>
+              </> : null}
+              {activity.status === "planned" || activity.status === "in_progress" ? <>
+                <TextInput accessibilityLabel="Motivo do cancelamento" placeholder="Motivo do cancelamento (obrigatório)" value={cancellationReasonByActivity[activity.id] || ""} onChangeText={(value) => setCancellationReasonByActivity((current) => ({ ...current, [activity.id]: value }))} style={s.input} />
+                <Pressable onPress={() => cancelActivity(activity.id)} disabled={saving || (cancellationReasonByActivity[activity.id] || "").trim().length < 3} style={s.smallAction}>
+                  <Text style={s.smallActionText}>Cancelar actividade</Text>
                 </Pressable>
               </> : null}
             </View>;
