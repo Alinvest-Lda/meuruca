@@ -822,14 +822,14 @@ export default function FleetScreen() {
               {selectedDailyClosure.notes ? <Text style={s.itemMeta}>Observações: {selectedDailyClosure.notes}</Text> : null}
             </View>
             <TextInput accessibilityLabel="Motivo para reabrir o fecho" placeholder="Motivo obrigatório para reabrir" value={dailyReopenReason} onChangeText={setDailyReopenReason} style={s.input} />
-            <Pressable disabled={saving || dailyReopenReason.trim().length < 3} onPress={() => reopenDailyClose(selectedDailyClosure.id)} style={[s.button, (saving || dailyReopenReason.trim().length < 3) && s.disabled]}><Text style={s.buttonText}>Reabrir dia com motivo</Text></Pressable>
+            <Pressable disabled={saving || dailyReopenReason.trim().length < 3} onPress={() => reopenDailyClose(selectedDailyClosure.id)} style={s.smallAction}><Text style={s.buttonText}>Reabrir dia com motivo</Text></Pressable>
           </> : <>
             {selectedDailyClosure?.status === "reopened" ? <View style={s.item}>
               <Text style={s.itemTitle}>Fecho reaberto</Text>
               <Text style={s.itemMeta}>Motivo: {selectedDailyClosure.reopen_reason}</Text>
             </View> : <Text style={s.body}>Este dia ainda não tem um fecho confirmado.</Text>}
             <TextInput accessibilityLabel="Observações do fecho diário" placeholder="Observações do responsável (opcional)" value={dailyCloseNotes} onChangeText={setDailyCloseNotes} style={s.input} multiline />
-            <Pressable disabled={saving || !isValidFleetDateKey(dailyReportDate)} onPress={confirmDailyClose} style={[s.button, (saving || !isValidFleetDateKey(dailyReportDate)) && s.disabled]}><Text style={s.buttonText}>{selectedDailyClosure?.status === "reopened" ? "Confirmar novo fecho" : "Confirmar e guardar fecho"}</Text></Pressable>
+            <Pressable disabled={saving || !isValidFleetDateKey(dailyReportDate)} onPress={confirmDailyClose} style={s.smallAction}><Text style={s.buttonText}>{selectedDailyClosure?.status === "reopened" ? "Confirmar novo fecho" : "Confirmar e guardar fecho"}</Text></Pressable>
           </>}
           <Text style={s.sectionTitle}>Histórico de fechos</Text>
           {dailyClosures.slice(0, 30).map((closure) => <View key={closure.id} style={s.item}>
