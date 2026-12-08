@@ -14,6 +14,7 @@ do $m2$
 declare
   v_close public.fleet_daily_closures;
   rejected boolean := false;
+  rejected_direct_update boolean := false;
 begin
   v_close := public.close_fleet_daily_closure(
     '99990000-0000-4000-8000-000000000021','2026-12-08',
@@ -23,6 +24,14 @@ begin
   );
   if v_close.status <> 'closed' or v_close.summary->>'activities_completed' <> '3' then
     raise exception 'Daily close snapshot was not persisted';
+  end if;
+  begin
+    update public.fleet_daily_closures set summary = '{"tampered":true}'::jsonb
+    where id = v_close.id;
+  exception when others then rejected_direct_update := true;
+  end;
+  if not rejected_direct_update then
+    raise exception 'Direct update of a closed snapshot was allowed';
   end if;
   begin
     perform public.close_fleet_daily_closure(
