@@ -26,7 +26,9 @@ import type {
   FleetIncidentSeverity,
   FleetVehicleStatus,
   FleetDriverStatus,
-  FleetEntityHistory,\n  FleetDailyClosure,\n  FleetDailyClosureEvent,
+  FleetEntityHistory,
+  FleetDailyClosure,
+  FleetDailyClosureEvent,
 } from "./types";
 
 function throwIfError(error: { message: string } | null): void {
@@ -334,7 +336,8 @@ export async function cancelFleetActivity(
 
   const notes = [current.notes, `Motivo do cancelamento: ${reason}`]
     .filter((value): value is string => Boolean(value?.trim()))
-    .join("\\n");
+    .join("\
+");
 
   const { data, error } = await client.from("fleet_activities")
     .update({ status: "cancelled", notes })
