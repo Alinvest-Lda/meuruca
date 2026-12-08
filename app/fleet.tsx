@@ -85,6 +85,7 @@ export default function FleetScreen() {
   const [entityHistory, setEntityHistory] = useState<FleetEntityHistory[]>([]);
   const [dailyClosures, setDailyClosures] = useState<FleetDailyClosure[]>([]);
   const [dailyClosureEvents, setDailyClosureEvents] = useState<FleetDailyClosureEvent[]>([]);
+  const [dailyClosureLoadError, setDailyClosureLoadError] = useState("");
   const [userId, setUserId] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -184,12 +185,21 @@ export default function FleetScreen() {
     setFuelRecords(fuelRows);
     setIncidents(incidentRows);
     setEntityHistory(await listFleetEntityHistory(supabase, organizationId));
-    const [closureRows, closureEventRows] = await Promise.all([
-      listFleetDailyClosures(supabase, organizationId),
-      listFleetDailyClosureEvents(supabase, organizationId),
-    ]);
-    setDailyClosures(closureRows);
-    setDailyClosureEvents(closureEventRows);
+    try {
+      const [closureRows, closureEventRows] = await Promise.all([
+        listFleetDailyClosures(supabase, organizationId),
+        listFleetDailyClosureEvents(supabase, organizationId),
+      ]);
+      setDailyClosures(closureRows);
+      setDailyClosureEvents(closureEventRows);
+      setDailyClosureLoadError("");
+    } catch (error) {
+      // Keep the operational fleet screen usable while the daily-close migration
+      // is not yet installed or when the current role cannot read closure history.
+      setDailyClosures([]);
+      setDailyClosureEvents([]);
+      setDailyClosureLoadError(error instanceof Error ? error.message : "Histórico de fechos ainda indisponível.");
+    }
   }, [organizationId, reportMonth, showAssignmentHistory]);
 
   useEffect(() => {
@@ -827,6 +837,7 @@ export default function FleetScreen() {
             <Text style={s.itemMeta}>Estes custos não são adicionados automaticamente às despesas financeiras acima.</Text>
           </View>
           <Text style={s.sectionTitle}>Confirmação do fecho</Text>
+          {dailyClosureLoadError ? <Text style={s.itemMeta}>O histórico de fechos não está disponível nesta base de dados ou para o seu perfil. As restantes operações da frota continuam disponíveis. Detalhe: {dailyClosureLoadError}</Text> : null}
           {selectedDailyClosure?.status === "closed" ? <>
             <View style={s.item}>
               <Text style={s.itemTitle}>Dia fechado</Text>
