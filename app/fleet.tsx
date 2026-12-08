@@ -14,7 +14,7 @@ import {
   createFleetIncident, listFleetIncidents, updateFleetIncidentStatus,
   updateFleetVehicle, updateFleetDriver, listFleetEntityHistory,
 } from "@/modules/fleet/repository";
-import { analyzeFleetOperationalDiscrepancies, calculateFuelEfficiency, summarizeDriverFinancials, summarizeVehicleFinancials } from "@/modules/fleet/domain";
+import { analyzeFleetOperationalDiscrepancies, calculateFuelEfficiency, getMaputoMonthRange, isValidFleetDateKey, summarizeDriverFinancials, summarizeVehicleFinancials } from "@/modules/fleet/domain";
 import type {
   FleetActivity, FleetActivityType, FleetDriver, FleetPurposeCode, FleetVehicle, FleetVehicleAssignment, FleetVehicleType,
   FleetMaintenanceOrder, FleetFuelRecord, FleetFuelType, FleetIncident,
@@ -43,10 +43,7 @@ const incomePurposes: FleetPurposeCode[] = ["trip_income", "delivery_income", "v
 const expensePurposes: FleetPurposeCode[] = ["driver_payout", "fuel_expense", "maintenance_expense", "insurance_expense", "licence_tax_expense", "toll_parking_expense", "platform_fee", "customer_refund", "other_expense"];
 
 function getMonthRange(value: string) {
-  const [year, month] = value.split("-").map(Number);
-  const fromDate = new Date(year, month - 1, 1);
-  const toDate = new Date(year, month, 1);
-  return { from: fromDate.toISOString(), to: toDate.toISOString() };
+  return getMaputoMonthRange(value);
 }
 
 function localDateKey(value: string | null | undefined): string {
@@ -158,10 +155,7 @@ export default function FleetScreen() {
   const [incidentEvidence, setIncidentEvidence] = useState("");
   const [incidentResolutionById, setIncidentResolutionById] = useState<Record<string, string>>({});
   const [dailyReportDate, setDailyReportDate] = useState(() => localDateKey(new Date().toISOString()));
-  const [reportMonth, setReportMonth] = useState(() => {
-    const now = new Date();
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-  });
+  const [reportMonth, setReportMonth] = useState(() => dailyReportDate.slice(0, 7));
 
   const reload = useCallback(async () => {
     if (!supabase || !organizationId) return;
