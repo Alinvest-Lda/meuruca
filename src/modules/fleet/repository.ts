@@ -26,7 +26,7 @@ import type {
   FleetIncidentSeverity,
   FleetVehicleStatus,
   FleetDriverStatus,
-  FleetEntityHistory,
+  FleetEntityHistory,\n  FleetDailyClosure,\n  FleetDailyClosureEvent,
 } from "./types";
 
 function throwIfError(error: { message: string } | null): void {
@@ -637,4 +637,82 @@ export async function listFleetEntityHistory(
     throwIfError(error);
     return (data ?? []) as FleetEntityHistory[];
   });
+}
+
+
+export async function listFleetDailyClosures(
+  client: SupabaseClient, organizationId: string,
+): Promise<FleetDailyClosure[]> {
+  assertOrganizationId(organizationId);
+  return collectAllPages(async (from, to) => {
+    const { data, error } = await client.from("fleet_daily_closures").select("*")
+      .eq("organization_id", organizationId)
+      .order("close_date", { ascending: false }).order("id", { ascending: false })
+      .range(from, to);
+    throwIfError(error);
+    return (data ?? []) as FleetDailyClosure[];
+  });
+}
+
+export async function listFleetDailyClosureEvents(
+  client: SupabaseClient, organizationId: string, closureId?: string,
+): Promise<FleetDailyClosureEvent[]> {
+  assertOrganizationId(organizationId);
+  return collectAllPages(async (from, to) => {
+    let query = client.from("fleet_daily_closure_events").select("*")
+      .eq("organization_id", organizationId)
+      .order("occurred_at", { ascending: false }).order("id", { ascending: false });
+    if (closureId) query = query.eq("closure_id", closureId);
+    const { data, error } = await query.range(from, to);
+    throwIfError(error);
+    return (data ?? []) as FleetDailyClosureEvent[];
+  });
+}
+
+export async function closeFleetDailyClosure(
+  client: SupabaseClient,
+  input: {
+    organizationId: string; closeDate: string;
+    summary: Record<string, unknown>;
+    discrepancySnapshot: Record<string, unknown>[];
+    notes?: string;
+  },
+): Promise<FleetDailyClosure> {
+  assertOrganizationId(input.organizationId);
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(input.closeDate)
+    || !Number.isFinite(Date.parse(input.closeDate + "T00:00:00Z"))
+    || new Date(input.closeDate + "T00:00:00Z").toISOString().slice(0, 10) !== input.closeDate) {
+    throw new Error("Indique uma data real para o fecho no formato AAAA-MM-DD.");
+  }
+  if (input.notes && input.notes.trim().length > 2000) {
+    throw new Error("As observações não podem exceder 2.000 caracteres.");
+  }
+  const { data, error } = await client.rpc("close_fleet_daily_closure", {
+    p_organization_id: input.organizationId,
+    p_close_date: input.closeDate,
+    p_summary: input.summary,
+    p_discrepancy_snapshot: input.discrepancySnapshot,
+    p_notes: input.notes?.trim() || null,
+  });
+  throwIfError(error);
+  if (!data) throw new Error("Não foi possível confirmar o fecho diário.");
+  return data as FleetDailyClosure;
+}
+
+export async function reopenFleetDailyClosure(
+  client: SupabaseClient,
+  input: { organizationId: string; closureId: string; reason: string },
+): Promise<FleetDailyClosure> {
+  assertOrganizationId(input.organizationId);
+  if (input.reason.trim().length < 3 || input.reason.trim().length > 1000) {
+    throw new Error("Indique o motivo da reabertura (3 a 1.000 caracteres).");
+  }
+  const { data, error } = await client.rpc("reopen_fleet_daily_closure", {
+    p_organization_id: input.organizationId,
+    p_closure_id: input.closureId,
+    p_reason: input.reason.trim(),
+  });
+  throwIfError(error);
+  if (!data) throw new Error("Não foi possível reabrir o fecho diário.");
+  return data as FleetDailyClosure;
 }
