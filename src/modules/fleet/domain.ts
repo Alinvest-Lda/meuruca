@@ -110,6 +110,13 @@ export function validateFinancialAttributionInput(input: {
   }
 }
 
+function isFinanciallyConfirmed(record: FleetFinancialAttribution): boolean {
+  if (record.status !== "confirmed") return false;
+  // Manual records have no provider state. Electronic records count only while
+  // the provider still reports the payment as succeeded.
+  return record.source_type !== "payment" || record.payment_status === "succeeded";
+}
+
 export function summarizeVehicleFinancials(
   records: readonly FleetFinancialAttribution[],
   fromInclusive: string,
@@ -122,7 +129,7 @@ export function summarizeVehicleFinancials(
   }
   const totals = new Map<string, VehicleFinancialSummary>();
   for (const record of records) {
-    if (record.status !== "confirmed" || !record.vehicle_id) continue;
+    if (!isFinanciallyConfirmed(record) || !record.vehicle_id) continue;
     const occurredAt = Date.parse(record.occurred_at);
     if (!Number.isFinite(occurredAt) || occurredAt < from || occurredAt >= to) continue;
     const current = totals.get(record.vehicle_id) ?? {
@@ -150,7 +157,7 @@ export function summarizeDriverFinancials(
   }
   const totals = new Map<string, DriverFinancialSummary>();
   for (const record of records) {
-    if (record.status !== "confirmed" || !record.driver_id) continue;
+    if (!isFinanciallyConfirmed(record) || !record.driver_id) continue;
     const occurredAt = Date.parse(record.occurred_at);
     if (!Number.isFinite(occurredAt) || occurredAt < from || occurredAt >= to) continue;
     const current = totals.get(record.driver_id) ?? {
