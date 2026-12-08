@@ -180,3 +180,31 @@ export interface FleetEntityHistory {
   changed_by: string | null;
   changed_at: string;
 }
+
+
+export type FleetDailyClosureStatus = "closed" | "reopened";
+export interface FleetDailyClosure {
+  id: string;
+  organization_id: string;
+  close_date: string;
+  status: FleetDailyClosureStatus;
+  summary: Record<string, unknown>;
+  discrepancy_snapshot: Record<string, unknown>[];
+  notes: string | null;
+  closed_by: string;
+  closed_at: string;
+  reopened_by: string | null;
+  reopened_at: string | null;
+  reopen_reason: string | null;
+  created_at: string;
+  updated_at: string;
+}
+export interface FleetDailyClosureEvent {
+  id: string;
+  organization_id: string;
+  closure_id: string;
+  event_type: "closed" | "reopened";
+  reason: string | null;
+  actor_id: string;
+  occurred_at: string;
+}
