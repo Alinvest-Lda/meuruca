@@ -62,6 +62,8 @@ A percentagem representa a cobertura dos critérios acima, não a conclusão do 
 - O teste SQL de fecho diário foi ajustado para preparar uma subscrição activa de teste e usar a data corrente de `Africa/Maputo`, porque o controlo de subscrição M1 bloqueia operações da aplicação sem período válido.
 - A função `private.has_fleet_app_access` foi endurecida: verifica primeiro a membership activa e devolve `false` para organizações alheias, sem invocar o gate de subscrição para um utilizador não membro. Isto evita que consultas globais de listas falhem com excepção de autorização ao encontrar linhas de outra organização.
 - O smoke test de frota passou a usar um segundo proprietário numa organização distinta e verifica que uma consulta sem filtro de organização só devolve as viaturas do tenant autenticado.
+- O smoke test de frota também verifica o âmbito do motorista: apenas a viatura, o perfil e a afectação próprios ficam visíveis; dados financeiros permanecem ocultos e operações de gestão são recusadas.
+- O smoke test de fecho diário verifica que um perfil `driver` não consegue consultar fechos nem executar o RPC de fecho.
 - Nenhuma migration foi aplicada à base principal. O frontend não deve ser considerado operacional contra as novas tabelas até a cadeia completa ser validada e aplicada.
 ## Regras
 - Não iniciar cobranças ou desembolsos reais no âmbito M2.
