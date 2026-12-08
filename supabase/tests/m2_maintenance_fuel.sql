@@ -1,6 +1,7 @@
 -- M2 maintenance and fuel smoke test.
--- Prerequisites: 20261208000700_m2_fleet_operations_foundation.sql and
--- 20261208000800_m2_maintenance_fuel.sql.
+-- Prerequisites: M1 migrations through 20261208001200 and M2 migrations
+-- 20261208001300_m2_fleet_operations_foundation.sql and
+-- 20261208001400_m2_maintenance_fuel.sql.
 -- Run only on a disposable development database. All changes are rolled back.
 
 begin;
