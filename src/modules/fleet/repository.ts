@@ -5,6 +5,7 @@ import {
   validateDriverInput,
   validateActivityInput,
   validateFinancialAttributionInput,
+  validateActivityCancellationReason,
   validateVehicleInput,
 } from "./domain";
 import type {
@@ -309,10 +310,8 @@ export async function cancelFleetActivity(
   input: { organizationId: string; activityId: string; reason: string },
 ): Promise<void> {
   assertOrganizationId(input.organizationId);
+  validateActivityCancellationReason(input.reason);
   const reason = input.reason.trim();
-  if (reason.length < 3 || reason.length > 500) {
-    throw new Error("O motivo do cancelamento deve ter entre 3 e 500 caracteres.");
-  }
 
   const { data: current, error: readError } = await client.from("fleet_activities")
     .select("status,notes")
