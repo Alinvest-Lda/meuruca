@@ -64,13 +64,33 @@ begin
   if old.status = 'closed' then
     raise exception 'Closed incidents cannot be changed';
   end if;
-  if new.status <> old.status and not (
+
+  -- Incident identity and occurrence facts are historical and cannot be
+  -- rewritten after reporting, even while the investigation is open.
+  if new.id is distinct from old.id
+     or new.organization_id is distinct from old.organization_id
+     or new.vehicle_id is distinct from old.vehicle_id
+     or new.driver_id is distinct from old.driver_id
+     or new.incident_type is distinct from old.incident_type
+     or new.occurred_at is distinct from old.occurred_at
+     or new.reported_by is distinct from old.reported_by
+     or new.created_at is distinct from old.created_at then
+    raise exception 'Incident identity and occurrence details are immutable';
+  end if;
+
+  if old.status = 'resolved' then
+    if new.status <> 'closed'
+       or (to_jsonb(new) - 'status' - 'updated_at')
+          is distinct from (to_jsonb(old) - 'status' - 'updated_at') then
+      raise exception 'A resolved incident can only be closed without changing its details';
+    end if;
+  elsif new.status <> old.status and not (
     (old.status = 'reported' and new.status in ('investigating','resolved'))
     or (old.status = 'investigating' and new.status = 'resolved')
-    or (old.status = 'resolved' and new.status = 'closed')
   ) then
     raise exception 'Invalid incident status transition';
   end if;
+
   if new.status in ('resolved','closed') then
     if length(trim(coalesce(new.resolution_notes,''))) < 3 then
       raise exception 'Resolution notes are required';
