@@ -42,6 +42,16 @@ begin
     raise exception 'Closed maintenance orders cannot be changed';
   end if;
 
+  -- Timestamps are controlled by the workflow, not editable form fields.
+  if new.opened_at is distinct from old.opened_at
+     and not (old.status = 'planned' and new.status = 'in_progress') then
+    raise exception 'Maintenance opening timestamp is system controlled';
+  end if;
+  if new.completed_at is distinct from old.completed_at
+     and not (old.status = 'in_progress' and new.status = 'completed') then
+    raise exception 'Maintenance completion timestamp is system controlled';
+  end if;
+
   -- Ordinary edits to an open order must not be mistaken for a status
   -- transition. Validate the workflow only when the status actually changes.
   if new.status is distinct from old.status then
@@ -51,10 +61,11 @@ begin
     ) then
       raise exception 'Invalid maintenance order status transition';
     end if;
-    if new.status = 'in_progress' and new.opened_at is null then
-      new.opened_at := now();
+    if new.status = 'in_progress' then
+      new.opened_at := coalesce(new.opened_at, now());
     end if;
-    if new.status = 'completed' and new.completed_at is null then
+    if new.status = 'completed' then
+      new.opened_at := coalesce(old.opened_at, now());
       new.completed_at := now();
     end if;
   end if;
