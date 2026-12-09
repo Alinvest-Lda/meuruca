@@ -93,7 +93,7 @@ create or replace function public.guard_fleet_assignment_transition()
 returns trigger
 language plpgsql
 set search_path = ''
-as $
+as $$
 begin
   if new.id is distinct from old.id
      or new.organization_id is distinct from old.organization_id
@@ -118,7 +118,7 @@ begin
   end if;
   return new;
 end;
-$;
+$$;
 revoke all on function public.guard_fleet_assignment_transition() from public,anon,authenticated;
 create trigger fleet_assignment_transition_guard
   before update on public.fleet_vehicle_assignments
@@ -159,7 +159,7 @@ create or replace function public.guard_fleet_activity_transition()
 returns trigger
 language plpgsql
 set search_path = ''
-as $
+as $$
 begin
   if old.status in ('completed','cancelled') then
     raise exception 'Completed or cancelled activities are immutable';
@@ -199,7 +199,7 @@ begin
   new.updated_at := now();
   return new;
 end;
-$;
+$$;
 revoke all on function public.guard_fleet_activity_transition() from public, anon, authenticated;
 create trigger fleet_activity_transition_guard
   before update on public.fleet_activities
