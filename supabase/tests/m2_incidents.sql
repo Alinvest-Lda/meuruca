@@ -39,6 +39,27 @@ begin
  exception when others then rejected := true;
  end;
  if not rejected then raise exception 'Incident was closed without resolution notes'; end if;
+
+ -- A resolved incident may be closed, but its report and resolution stay fixed.
+ update public.fleet_incidents set status='closed'
+ where id='99990000-0000-4000-8000-000000000201';
+
+ rejected := false;
+ begin
+   update public.fleet_incidents set description='Descrição alterada depois do fecho'
+   where id='99990000-0000-4000-8000-000000000201';
+ exception when others then rejected := true;
+ end;
+ if not rejected then raise exception 'Closed incident details were modified'; end if;
+
+ rejected := false;
+ begin
+   update public.fleet_incidents set status='resolved'
+   where id='99990000-0000-4000-8000-000000000201';
+ exception when others then rejected := true;
+ end;
+ if not rejected then raise exception 'Closed incident was reopened'; end if;
+
  rejected := false;
  begin
    insert into public.fleet_incidents(organization_id,vehicle_id,incident_type,severity,occurred_at,description,reported_by)
