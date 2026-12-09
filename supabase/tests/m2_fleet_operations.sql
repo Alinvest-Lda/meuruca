@@ -133,6 +133,48 @@ begin
 end
 $assignment$;
 
+-- Activity lifecycle: valid transitions receive timestamps and closed rows cannot be rewritten.
+insert into public.fleet_activities(
+  id,organization_id,vehicle_id,driver_id,activity_type,status,origin_label
+) values (
+  'cdcd0000-0003-4000-8000-000000000002',
+  'cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd',
+  'cdcd0000-0001-4000-8000-000000000001',
+  'cdcd0000-0002-4000-8000-000000000001',
+  'trip','planned','Parque'
+);
+
+update public.fleet_activities
+set status='in_progress'
+where id='cdcd0000-0003-4000-8000-000000000002';
+
+update public.fleet_activities
+set status='completed',odometer_start=12000,odometer_end=12025
+where id='cdcd0000-0003-4000-8000-000000000002';
+
+do $activity_lifecycle$
+declare v_rejected boolean := false;
+begin
+  if not exists (
+    select 1 from public.fleet_activities
+    where id='cdcd0000-0003-4000-8000-000000000002'
+      and status='completed' and started_at is not null and completed_at is not null
+  ) then
+    raise exception 'Activity transition timestamps were not persisted';
+  end if;
+
+  begin
+    update public.fleet_activities
+    set status='cancelled'
+    where id='cdcd0000-0003-4000-8000-000000000002';
+  exception when others then v_rejected := true;
+  end;
+  if not v_rejected then
+    raise exception 'Completed activity was modified';
+  end if;
+end
+$activity_lifecycle$;
+
 insert into public.fleet_activities(
   id,organization_id,vehicle_id,driver_id,activity_type,status,
   started_at,completed_at,origin_label,destination_label,odometer_start
