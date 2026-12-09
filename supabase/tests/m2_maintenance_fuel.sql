@@ -42,6 +42,21 @@ update public.fleet_maintenance_orders
 set title='Mudança de óleo e filtros', description='Revisão preventiva'
 where id='99990000-0000-4000-8000-000000000201';
 
+do $timestamp_guard$
+declare v_rejected boolean := false;
+begin
+  begin
+    update public.fleet_maintenance_orders
+    set opened_at=now()+interval '2 days'
+    where id='99990000-0000-4000-8000-000000000201';
+  exception when others then v_rejected := true;
+  end;
+  if not v_rejected then
+    raise exception 'Maintenance opening timestamp was manually changed';
+  end if;
+end
+$timestamp_guard$;
+
 update public.fleet_maintenance_orders
 set status='in_progress'
 where id='99990000-0000-4000-8000-000000000201';
