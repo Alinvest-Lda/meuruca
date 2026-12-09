@@ -153,6 +153,58 @@ create index fleet_activities_vehicle_date_idx
 create index fleet_activities_driver_date_idx
   on public.fleet_activities(organization_id, driver_id, started_at desc);
 
+-- Activity workflow is one-way: planned -> in progress -> completed,
+-- with cancellation available from either open state. Closed records remain immutable.
+create or replace function public.guard_fleet_activity_transition()
+returns trigger
+language plpgsql
+set search_path = ''
+as $
+begin
+  if old.status in ('completed','cancelled') then
+    raise exception 'Completed or cancelled activities are immutable';
+  end if;
+
+  if new.status is distinct from old.status then
+    if not (
+      (old.status = 'planned' and new.status in ('in_progress','cancelled'))
+      or (old.status = 'in_progress' and new.status in ('completed','cancelled'))
+    ) then
+      raise exception 'Invalid fleet activity status transition';
+    end if;
+
+    if new.status = 'in_progress' and new.started_at is null then
+      new.started_at := now();
+    end if;
+    if new.status in ('completed','cancelled') and new.completed_at is null then
+      new.completed_at := now();
+    end if;
+  end if;
+
+  if new.status = 'in_progress' and new.started_at is null then
+    raise exception 'An in-progress activity requires a start timestamp';
+  end if;
+  if new.status = 'completed' and (new.started_at is null or new.completed_at is null) then
+    raise exception 'A completed activity requires start and completion timestamps';
+  end if;
+  if new.completed_at is not null and new.started_at is not null
+     and new.completed_at < new.started_at then
+    raise exception 'Activity completion cannot precede its start';
+  end if;
+  if new.odometer_end is not null and new.odometer_start is not null
+     and new.odometer_end < new.odometer_start then
+    raise exception 'Activity end odometer cannot precede its start odometer';
+  end if;
+
+  new.updated_at := now();
+  return new;
+end;
+$;
+revoke all on function public.guard_fleet_activity_transition() from public, anon, authenticated;
+create trigger fleet_activity_transition_guard
+  before update on public.fleet_activities
+  for each row execute function public.guard_fleet_activity_transition();
+
 create or replace function public.set_fleet_updated_at()
 returns trigger
 language plpgsql
