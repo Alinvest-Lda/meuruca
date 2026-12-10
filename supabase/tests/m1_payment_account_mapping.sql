@@ -69,11 +69,27 @@ begin
     null,'66666666-6666-4666-8666-666666666666','258841234567'
   );
 
+  -- Provider lifecycle is created -> pending -> succeeded. Keep the
+  -- same provider transaction identity across both authenticated events.
   select * into v_event
   from public.apply_payment_provider_event(
-    'mpesa','evt-m1-mapped-trip','M1-MAPPED-TRIP-001',
+    'mpesa','evt-m1-mapped-trip-pending','M1-MAPPED-TRIP-001',
+    'SIM-M1-MAPPED-TRIP','pending',750,'EXT-M1-MAPPED-TRIP',null
+  );
+
+  if v_event.payment_status <> 'pending' then
+    raise exception 'Initial provider pending event was not applied';
+  end if;
+
+  select * into v_event
+  from public.apply_payment_provider_event(
+    'mpesa','evt-m1-mapped-trip-success','M1-MAPPED-TRIP-001',
     'SIM-M1-MAPPED-TRIP','succeeded',750,'EXT-M1-MAPPED-TRIP',null
   );
+
+  if v_event.payment_status <> 'succeeded' then
+    raise exception 'Successful provider result was not applied';
+  end if;
 
   select * into v_post
   from public.post_confirmed_payment_by_purpose(
