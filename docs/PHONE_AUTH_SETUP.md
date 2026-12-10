@@ -30,7 +30,7 @@ A implementação no cliente não activa por si só o fornecedor SMS. Sem Phone 
 - A aplicação não guarda o código OTP.
 - A sessão autenticada segue o mesmo mecanismo de persistência seguro já usado pela aplicação.
 - O telefone fica associado ao mesmo utilizador Supabase, preservando as memberships e organizações existentes.
-- Não se deve criar uma conta separada quando o utilizador já possui uma conta com e-mail: para associar um telefone a uma conta existente, deve ser implementado um fluxo autenticado de associação/verificação do telefone, em vez de um novo registo.
+- Utilizadores que já entram por e-mail podem associar ou alterar o telefone na área autenticada. A aplicação usa `auth.updateUser({ phone })` e confirma o código com `verifyOtp({ type: 'phone_change' })`; assim, o telefone passa a ser uma credencial alternativa da mesma conta, sem criar um utilizador duplicado.
 - A migration sincroniza o telefone no perfil quando a identidade é criada ou o telefone é alterado no Auth.
 
 ## Estado
