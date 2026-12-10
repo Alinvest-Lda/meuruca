@@ -10,7 +10,7 @@ import {
   listFleetActivities, listFleetAssignments, listFleetDrivers,
   listFleetFinancialAttributions, listFleetVehicles, startFleetActivity, cancelFleetActivity,
   createFleetMaintenanceOrder, listFleetMaintenanceOrders, updateFleetMaintenanceStatus,
-  createFleetFuelRecord, listFleetFuelRecords,
+  createFleetFuelRecord, correctFleetFuelRecord, listFleetFuelRecords,
   createFleetIncident, listFleetIncidents, updateFleetIncidentStatus,
   updateFleetVehicle, updateFleetDriver, listFleetEntityHistory,
   listFleetDailyClosures, listFleetDailyClosureEvents, closeFleetDailyClosure, reopenFleetDailyClosure,
@@ -148,6 +148,7 @@ export default function FleetScreen() {
   const [fuelStation, setFuelStation] = useState("");
   const [fuelReceipt, setFuelReceipt] = useState("");
   const [fuelFullTank, setFuelFullTank] = useState(false);
+  const [fuelCorrectionInputs, setFuelCorrectionInputs] = useState<Record<string, { odometer: string; litres: string; unitPrice: string; reason: string }>>({});
   const [incidentVehicleId, setIncidentVehicleId] = useState("");
   const [incidentDriverId, setIncidentDriverId] = useState("");
   const [incidentType, setIncidentType] = useState<FleetIncidentType>("breakdown");
@@ -401,6 +402,29 @@ export default function FleetScreen() {
     setFuelOdometer(""); setFuelLitres(""); setFuelUnitPrice(""); setFuelStation(""); setFuelReceipt("");
     setFuelFullTank(false);
   }, "Abastecimento registado. O total foi calculado e o odómetro validado pelo servidor.");
+
+  const correctFuelRecord = (record: FleetFuelRecord, isVoided = false) => runSave(async () => {
+    if (!supabase || !organizationId) throw new Error("A sessão ou organização não está disponível.");
+    const values = fuelCorrectionInputs[record.id] || {
+      odometer: String(record.odometer_reading),
+      litres: String(record.litres),
+      unitPrice: String(record.unit_price),
+      reason: "",
+    };
+    await correctFleetFuelRecord(supabase, {
+      organizationId, record, reason: values.reason,
+      odometerReading: Number(values.odometer.replace(",", ".")),
+      litres: Number(values.litres.replace(",", ".")),
+      unitPrice: Number(values.unitPrice.replace(",", ".")),
+      isVoided,
+    });
+    setFuelCorrectionInputs((current) => ({ ...current, [record.id]: {
+      odometer: String(record.odometer_reading),
+      litres: String(record.litres),
+      unitPrice: String(record.unit_price),
+      reason: "",
+    } }));
+  }, isVoided ? "Abastecimento anulado com registo de auditoria." : "Correcção do abastecimento registada e aplicada aos totais operacionais.");
 
   const saveFinancialRecord = () => runSave(async () => {
     if (!supabase || !organizationId || !userId) throw new Error("A sessão ou organização não está disponível.");
@@ -747,6 +771,21 @@ export default function FleetScreen() {
               <Text style={s.itemMeta}>{record.litres} {record.fuel_type === "electric" ? "kWh" : record.fuel_type === "petrol" || record.fuel_type === "diesel" ? "L" : "unid."} · {money.format(record.total_amount)} · {record.station_name || "Posto não indicado"}</Text>
               {efficiency != null ? <Text style={s.net}>Consumo médio: {efficiency} km/{record.fuel_type === "electric" ? "kWh" : record.fuel_type === "petrol" || record.fuel_type === "diesel" ? "L" : "unid."}</Text> : null}
               {record.is_full_tank ? <Text style={s.itemMeta}>Depósito cheio</Text> : null}
+              {record.is_voided ? <Text style={s.message}>Registo anulado — excluído dos totais. Motivo: {record.correction_reason || "Não indicado"}</Text> : null}
+              {record.corrected_at ? <Text style={s.itemMeta}>Última correcção: {new Date(record.corrected_at).toLocaleString("pt-MZ")} · {record.correction_reason}</Text> : null}
+              <Text style={s.fieldLabel}>Correcção auditável</Text>
+              <View style={s.row}>
+                <TextInput accessibilityLabel="Odómetro corrigido" placeholder="Odómetro (km)" value={fuelCorrectionInputs[record.id]?.odometer ?? String(record.odometer_reading)} onChangeText={(value) => setFuelCorrectionInputs((current) => ({ ...current, [record.id]: { odometer: value, litres: current[record.id]?.litres ?? String(record.litres), unitPrice: current[record.id]?.unitPrice ?? String(record.unit_price), reason: current[record.id]?.reason ?? "" } }))} keyboardType="decimal-pad" style={[s.input, s.half]} />
+                <TextInput accessibilityLabel="Quantidade corrigida" placeholder="Quantidade" value={fuelCorrectionInputs[record.id]?.litres ?? String(record.litres)} onChangeText={(value) => setFuelCorrectionInputs((current) => ({ ...current, [record.id]: { odometer: current[record.id]?.odometer ?? String(record.odometer_reading), litres: value, unitPrice: current[record.id]?.unitPrice ?? String(record.unit_price), reason: current[record.id]?.reason ?? "" } }))} keyboardType="decimal-pad" style={[s.input, s.half]} />
+              </View>
+              <TextInput accessibilityLabel="Preço unitário corrigido" placeholder="Preço unitário (MZN)" value={fuelCorrectionInputs[record.id]?.unitPrice ?? String(record.unit_price)} onChangeText={(value) => setFuelCorrectionInputs((current) => ({ ...current, [record.id]: { odometer: current[record.id]?.odometer ?? String(record.odometer_reading), litres: current[record.id]?.litres ?? String(record.litres), unitPrice: value, reason: current[record.id]?.reason ?? "" } }))} keyboardType="decimal-pad" style={s.input} />
+              <TextInput accessibilityLabel="Motivo obrigatório da correcção" placeholder="Motivo da correcção (mínimo 5 caracteres)" value={fuelCorrectionInputs[record.id]?.reason ?? ""} onChangeText={(value) => setFuelCorrectionInputs((current) => ({ ...current, [record.id]: { odometer: current[record.id]?.odometer ?? String(record.odometer_reading), litres: current[record.id]?.litres ?? String(record.litres), unitPrice: current[record.id]?.unitPrice ?? String(record.unit_price), reason: value } }))} style={s.input} />
+              <Pressable onPress={() => correctFuelRecord(record, false)} disabled={saving || (fuelCorrectionInputs[record.id]?.reason || "").trim().length < 5} style={s.smallAction}>
+                <Text style={s.smallActionText}>{record.is_voided ? "Repor com novos valores" : "Guardar correcção"}</Text>
+              </Pressable>
+              {!record.is_voided ? <Pressable onPress={() => correctFuelRecord(record, true)} disabled={saving || (fuelCorrectionInputs[record.id]?.reason || "").trim().length < 5} style={s.smallAction}>
+                <Text style={s.smallActionText}>Anular este abastecimento</Text>
+              </Pressable> : null}
             </View>;
           })}
           {fuelRecords.length === 0 ? <Text style={s.empty}>Ainda não existem abastecimentos.</Text> : null}
