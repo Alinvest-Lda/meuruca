@@ -8,6 +8,16 @@ values ('99980000-0000-4000-8000-000000000001','authenticated','authenticated',
 '{"full_name":"M2 Fuel Correction Test"}'::jsonb,now(),now());
 insert into public.organizations(id,name,owner_user_id)
 values ('99980000-0000-4000-8000-000000000010','M2 Fuel Correction Org','99980000-0000-4000-8000-000000000001');
+insert into public.subscription_plans(id,code,name,monthly_price,max_vehicles,is_active,trial_days,is_default)
+values ('99980000-0000-4000-8000-000000000020','m2-fuel-correction-test','M2 Fuel Correction Test',0,5,true,30,false)
+on conflict (code) do nothing;
+insert into public.subscriptions(organization_id,plan_id,status,current_period_start,current_period_end)
+select '99980000-0000-4000-8000-000000000010',p.id,'active',now()-interval '1 day',now()+interval '30 days'
+from public.subscription_plans p where p.code='m2-fuel-correction-test'
+on conflict (organization_id) do update set
+  plan_id=excluded.plan_id,status='active',
+  current_period_start=excluded.current_period_start,
+  current_period_end=excluded.current_period_end;
 insert into public.fleet_vehicles(id,organization_id,registration_number,vehicle_type,ownership_type)
 values ('99980000-0000-4000-8000-000000000101','99980000-0000-4000-8000-000000000010','M2-COR-01','car','owned');
 set local role service_role;
@@ -21,18 +31,18 @@ insert into public.fleet_fuel_records(
  '2026-12-01T08:00:00Z',12000,'diesel',40,75,'Posto A',true,'REC-001',
  '99980000-0000-4000-8000-000000000001'
 );
-insert into public.fleet_fuel_record_corrections(
- organization_id,fuel_record_id,corrected_filled_at,corrected_odometer_reading,
- corrected_fuel_type,corrected_litres,corrected_unit_price,corrected_station_name,
- corrected_is_full_tank,corrected_receipt_reference,corrected_notes,is_voided,reason,corrected_by
-) values (
- '99980000-0000-4000-8000-000000000010',
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','99980000-0000-4000-8000-000000000001',true);
+select set_config('request.jwt.claim.role','authenticated',true);
+select public.correct_fleet_fuel_record(
  '99980000-0000-4000-8000-000000000201',
+ 'Recibo conferido: quantidade incorrecta',
  '2026-12-01T08:00:00Z',12300,'diesel',35,75,'Posto A',true,'REC-001',
- 'Quantidade corrigida',false,'Recibo conferido: quantidade incorrecta',
- '99980000-0000-4000-8000-000000000001'
+ 'Quantidade corrigida',false
 );
-
+reset role;
+set local role service_role;
 do $duplicate_receipt$
 declare v_rejected boolean := false;
 begin
@@ -105,18 +115,18 @@ begin
  end if;
 end
 $assert$;
-insert into public.fleet_fuel_record_corrections(
- organization_id,fuel_record_id,corrected_filled_at,corrected_odometer_reading,
- corrected_fuel_type,corrected_litres,corrected_unit_price,corrected_station_name,
- corrected_is_full_tank,corrected_receipt_reference,corrected_notes,is_voided,reason,corrected_by
-) values (
- '99980000-0000-4000-8000-000000000010',
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','99980000-0000-4000-8000-000000000001',true);
+select set_config('request.jwt.claim.role','authenticated',true);
+select public.correct_fleet_fuel_record(
  '99980000-0000-4000-8000-000000000201',
+ 'Registo duplicado confirmado',
  '2026-12-01T08:00:00Z',12300,'diesel',35,75,'Posto A',true,'REC-001',
- 'Registo anulado',true,'Registo duplicado confirmado',
- '99980000-0000-4000-8000-000000000001'
+ 'Registo anulado',true
 );
-do $assert$
+reset role;
+set local role service_role;do $assert$
 begin
  if not exists (
    select 1 from public.fleet_fuel_records_effective
