@@ -33,7 +33,7 @@ set local role service_role;
 select set_config('request.jwt.claim.role','service_role',true);
 select set_config('request.jwt.claim.sub','66666666-6666-4666-8666-666666666666',true);
 
-do $
+do $$
 declare
   v_org uuid;
   v_result jsonb;
