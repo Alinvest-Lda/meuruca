@@ -126,7 +126,9 @@ select public.correct_fleet_fuel_record(
  'Registo anulado',true
 );
 reset role;
-set local role service_role;do $assert$
+set local role service_role;
+
+do $assert$
 begin
  if not exists (
    select 1 from public.fleet_fuel_records_effective
