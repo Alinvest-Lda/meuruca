@@ -87,7 +87,7 @@ begin
   end if;
   if p_corrected_filled_at is null
     or p_corrected_odometer_reading is null or p_corrected_odometer_reading < 0
-    or p_corrected_fuel_type not in ('petrol','diesel','electric','lpg','other')
+    or p_corrected_fuel_type is null or p_corrected_fuel_type not in ('petrol','diesel','electric','lpg','other')
     or p_corrected_litres is null or p_corrected_litres <= 0 or p_corrected_litres > 10000
     or p_corrected_unit_price is null or p_corrected_unit_price <= 0
     or p_corrected_is_full_tank is null then
