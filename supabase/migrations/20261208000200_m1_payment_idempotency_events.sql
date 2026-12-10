@@ -171,13 +171,16 @@ begin
     raise exception 'Organization not found';
   end if;
 
-  if p_created_by is not null and not exists (
+  -- Every tenant payment must retain creator attribution. The later
+  -- tenant_payment_creator_guard also enforces this invariant for direct
+  -- trusted-backend inserts, so the RPC must reject NULL consistently.
+  if p_created_by is null or not exists (
     select 1 from public.organization_memberships m
     where m.organization_id = p_organization_id
       and m.user_id = p_created_by
       and m.is_active
   ) then
-    raise exception 'Payment creator is not an active member of this organization';
+    raise exception 'Payment creator is required and must be an active member of this organization';
   end if;
 
   if p_direction = 'payout' and p_beneficiary_id is null then
