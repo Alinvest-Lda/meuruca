@@ -232,7 +232,17 @@ begin
 
   select * into v_event
   from public.apply_payment_provider_event(
-    'mpesa','evt-m2-fleet-trip','M2-FLEET-TRIP-001',
+    'mpesa','evt-m2-fleet-trip-pending','M2-FLEET-TRIP-001',
+    'SIM-M2-FLEET-TRIP','pending',650,'EXT-M2-FLEET-TRIP',null
+  );
+
+  if v_event.payment_status <> 'pending' then
+    raise exception 'Fleet trip payment did not enter pending';
+  end if;
+
+  select * into v_event
+  from public.apply_payment_provider_event(
+    'mpesa','evt-m2-fleet-trip-success','M2-FLEET-TRIP-001',
     'SIM-M2-FLEET-TRIP','succeeded',650,'EXT-M2-FLEET-TRIP',null
   );
 
