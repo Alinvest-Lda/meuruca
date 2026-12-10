@@ -76,3 +76,10 @@ A percentagem representa a cobertura dos critérios acima, não a conclusão do 
 - Nunca eliminar movimentos financeiros; usar anulação auditável ou estorno conforme a origem.
 - Não permitir que o cliente escolha livremente o papel de acesso.
 - Deploy apenas em marcos; PR para integração; produção após critérios e aprovação.
+
+
+### Testes adicionais M2
+
+- `supabase/tests/m2_fuel_corrections.sql`: valida a RPC de correcção com utilizador owner, cronologia do odómetro, duplicação de recibos, imutabilidade e anulação.
+- `supabase/tests/m2_phone_auth_profile_sync.sql`: valida a criação e actualização do telefone no perfil a partir de `auth.users`.
+- Estes testes SQL são destinados a uma base descartável e ainda precisam de execução real; não são executados pelo CI de TypeScript/Jest/Web.
