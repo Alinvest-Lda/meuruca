@@ -431,7 +431,7 @@ export async function listFleetFuelRecords(
 ): Promise<FleetFuelRecord[]> {
   assertOrganizationId(organizationId);
   return collectAllPages(async (from, to) => {
-    let query = client.from("fleet_fuel_records").select("*")
+    let query = client.from("fleet_fuel_records_effective").select("*")
       .eq("organization_id", organizationId)
       .order("filled_at", { ascending: false }).order("id", { ascending: false });
     if (vehicleId) query = query.eq("vehicle_id", vehicleId);
@@ -440,6 +440,49 @@ export async function listFleetFuelRecords(
     return (data ?? []) as FleetFuelRecord[];
   });
 }
+
+export async function correctFleetFuelRecord(
+  client: SupabaseClient,
+  input: {
+    organizationId: string;
+    record: FleetFuelRecord;
+    reason: string;
+    odometerReading: number;
+    litres: number;
+    unitPrice: number;
+    isVoided?: boolean;
+  },
+): Promise<void> {
+  assertOrganizationId(input.organizationId);
+  if (input.reason.trim().length < 5 || input.reason.trim().length > 500) {
+    throw new Error("O motivo da correcção deve ter entre 5 e 500 caracteres.");
+  }
+  if (!Number.isFinite(input.odometerReading) || input.odometerReading < 0) {
+    throw new Error("O odómetro corrigido deve ser igual ou superior a zero.");
+  }
+  if (!Number.isFinite(input.litres) || input.litres <= 0 || input.litres > 10000) {
+    throw new Error("A quantidade corrigida deve ser superior a zero e não exceder 10.000.");
+  }
+  if (!Number.isFinite(input.unitPrice) || input.unitPrice <= 0) {
+    throw new Error("O preço unitário corrigido deve ser superior a zero.");
+  }
+  const { error } = await client.rpc("correct_fleet_fuel_record", {
+    p_fuel_record_id: input.record.id,
+    p_reason: input.reason.trim(),
+    p_corrected_filled_at: input.record.filled_at,
+    p_corrected_odometer_reading: input.odometerReading,
+    p_corrected_fuel_type: input.record.fuel_type,
+    p_corrected_litres: input.litres,
+    p_corrected_unit_price: input.unitPrice,
+    p_corrected_station_name: input.record.station_name,
+    p_corrected_is_full_tank: input.record.is_full_tank,
+    p_corrected_receipt_reference: input.record.receipt_reference,
+    p_corrected_notes: input.record.notes,
+    p_is_voided: Boolean(input.isVoided),
+  });
+  throwIfError(error);
+}
+
 
 export async function createFleetFuelRecord(
   client: SupabaseClient,
