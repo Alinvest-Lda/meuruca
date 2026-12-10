@@ -132,6 +132,7 @@ begin
     ) latest
     join public.fleet_fuel_records f on f.id = latest.fuel_record_id
     where f.vehicle_id = v_record.vehicle_id
+      and not latest.is_voided
       and (
         (latest.corrected_filled_at < p_corrected_filled_at and latest.corrected_odometer_reading > p_corrected_odometer_reading)
         or (latest.corrected_filled_at > p_corrected_filled_at and latest.corrected_odometer_reading < p_corrected_odometer_reading)
@@ -243,7 +244,7 @@ begin
 
   select max(odometer_reading) into v_last_odometer
   from public.fleet_fuel_records_effective
-  where vehicle_id = new.vehicle_id and organization_id = new.organization_id;
+  where vehicle_id = new.vehicle_id and organization_id = new.organization_id and not is_voided;
   if v_last_odometer is not null and new.odometer_reading < v_last_odometer then
     raise exception 'Fuel odometer cannot be lower than the effective previous reading';
   end if;
