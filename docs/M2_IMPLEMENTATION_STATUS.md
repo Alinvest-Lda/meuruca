@@ -2,7 +2,7 @@
 
 **Branch:** `feature/M2-operations`  
 **Base:** `main` em `f1821cc161ec8299b7e3a95a199789310788c9d2`  
-**Último commit de código M1/M2 revisto:** `459ee2b2c2429fee588c0f955ad68f0be7fad6ce`  
+**Último commit revisto:** `b439f4cad124b374b6d77a1f816631d9a7b6390c`  
 **Estado:** em desenvolvimento; não integrado na main.
 
 ## Objectivo
@@ -48,14 +48,18 @@ A percentagem representa a cobertura dos critérios acima, não a conclusão do 
 12. Autenticação alternativa por telemóvel: registo e entrada com OTP SMS, normalização E.164 (incluindo números moçambicanos), associação/verificação de telefone em contas existentes sem duplicar o utilizador, helper com testes unitários e sincronização do telefone para o perfil.
 
 ## Evidência de CI (10/12/2026)
-- Commit `8b4302c`: workflow push #472 e workflow do PR #3 (#473) concluídos com sucesso; `npm install`, `npm run typecheck`, `npm test -- --runInBand` e `npm run build:web` aprovados.
-- Commit `459ee2b`: workflow push #478 submetido e ainda pendente na última consulta. Não assumir aprovação até terminar.
+- Commit `8b4302c`: workflows push #472 e PR #3 (#473) concluídos com sucesso; `npm install`, `npm run typecheck`, `npm test -- --runInBand` e `npm run build:web` aprovados.
+- Commit `b439f4c`: workflow push #482 em execução na última consulta; instalação, TypeScript e Jest concluídos com sucesso, enquanto `npm run build:web` permanecia em execução. A aprovação global ainda não está confirmada.
 - Estes workflows validam TypeScript, testes Jest e build Web; não executam os smoke tests SQL nem validam entrega real de SMS.
 
 ## Revisão das migrations M1 pendentes
 - Foi identificada uma divergência entre `create_payment_request` (migration `002`), que aceitava `p_created_by = NULL`, e o trigger `tenant_payment_creator_guard` (migration `010`), que exige um membro activo em todos os pagamentos de organização. A migration `002` foi corrigida para exigir o criador activo; o teste `m1_payment_idempotency.sql` já contém o cenário de regressão para criador ausente.
 - Na migration `006`, a inserção de mapeamentos passa a fixar `created_by`/`updated_by` a `auth.uid()` quando a chamada é de um utilizador autenticado; a publicação contabilística bloqueia o mapeamento com `FOR SHARE` durante o lançamento, evitando alteração concorrente das contas seleccionadas.
-- As duas correcções estão no código da branch, mas os smoke tests SQL ainda não foram executados em base descartável.
+- Revisão estática das 11 migrations M1 pendentes (`001`–`006` e `008`–`012`) concluída: cadeia de pagamentos, eventos idempotentes do provedor, lançamento contabilístico, mapeamentos por finalidade, provisionamento/gate de subscrição, atribuição do criador e estorno compensatório foram lidos e relacionados com as dependências de M2.
+- A revisão confirmou que `004` restringe a publicação contabilística directa e deixa a chamada exposta através do RPC de finalidade da migration `006`; `011` cria estorno compensatório sem alterar o diário original; `012` fecha o acesso à aplicação quando o período de subscrição é inválido, mantendo billing/subscription/support/essential disponíveis.
+- A ausência da versão `007` é uma lacuna numérica, não um ficheiro M1 pendente: a sequência existente salta de `006` para `008` e não deve ser preenchida artificialmente.
+- Não foi detectada outra incompatibilidade estática que justifique alterar as migrations nesta passagem. Isto não equivale a validação de execução: constraints, triggers, grants, RLS, funções SECURITY DEFINER e ordem efectiva ainda precisam de execução em PostgreSQL descartável.
+- Os testes SQL M1 disponíveis (`m1_payment_account_mapping.sql`, `m1_payment_idempotency.sql`, `m1_payment_ledger_posting.sql`, `m1_provider_events_reconciliation.sql`, `m1_subscription_gate.sql`, `m1_subscription_gate_fail_closed.sql`, `m1_subscription_provisioning.sql` e `m1_tenant_ledger_smoke.sql`) foram inventariados; ainda não foram executados.
 
 ## Pendências prioritárias
 1. Manutenção e combustível: validar as migrations, executar testes RLS e integrar custos operacionais nos relatórios sem duplicação no ledger.
@@ -73,7 +77,7 @@ A percentagem representa a cobertura dos critérios acima, não a conclusão do 
 - `013`: fundação operacional da frota e atribuição financeira; `014`: manutenção e combustível; `015`: incidentes; `016`: ciclo de vida de viaturas/motoristas; `017`: fechos diários persistidos e trilho de auditoria; `018`: correcções auditáveis de abastecimentos; `019`: sincronização do telefone de autenticação no perfil.
 - A migration `017` mantém snapshots imutáveis enquanto fechados e permite reabertura apenas por RPC autorizada, com motivo e evento de auditoria.
 - A base Supabase principal `felyxaphbospeubunieb` está activa e mantém exactamente 7 migrations registadas, de `20261207213700` a `20261207220030`; nenhuma migration M2 foi aplicada. As 7 versões/nome correspondem aos ficheiros M1 iniciais do repositório. A versão aplicada mais recente continua a ser `20261207220030`.
-- Existem **11 migrations M1 adicionais pendentes** no repositório (`20261208000100` a `20261208000600` e `20261208000800` a `20261208001200`); nenhuma consta no histórico do Supabase principal. A cadeia M2 `013`–`019` depende destas actualizações M1 (incluindo o gate de subscrição e os componentes financeiros), pelo que a revisão e validação destas 11 migrations é um bloqueio anterior à validação/aplicação de M2. Não aplicar directamente `013`–`019` sobre o estado actual da base principal.
+- Existem **11 migrations M1 adicionais pendentes** no repositório (`20261208000100` a `20261208000600` e `20261208000800` a `20261208001200`); nenhuma consta no histórico do Supabase principal. A revisão estática foi concluída, mas a execução/validação integrada continua pendente. A cadeia M2 `013`–`019` depende destas actualizações M1 (incluindo o gate de subscrição e os componentes financeiros). Não aplicar directamente `013`–`019` sobre o estado actual da base principal.
 - O teste SQL de fecho diário foi ajustado para preparar uma subscrição activa de teste e usar a data corrente de `Africa/Maputo`, porque o controlo de subscrição M1 bloqueia operações da aplicação sem período válido.
 - A função `private.has_fleet_app_access` foi endurecida: verifica primeiro a membership activa e devolve `false` para organizações alheias, sem invocar o gate de subscrição para um utilizador não membro. Isto evita que consultas globais de listas falhem com excepção de autorização ao encontrar linhas de outra organização.
 - O smoke test de frota passou a usar um segundo proprietário numa organização distinta e verifica que uma consulta sem filtro de organização só devolve as viaturas do tenant autenticado.
