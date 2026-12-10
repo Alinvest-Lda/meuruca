@@ -21,6 +21,25 @@ insert into public.fleet_fuel_records(
  '2026-12-01T08:00:00Z',12000,'diesel',40,75,'Posto A',true,'REC-001',
  '99980000-0000-4000-8000-000000000001'
 );
+do $odometer$
+declare v_rejected boolean := false;
+begin
+ begin
+   insert into public.fleet_fuel_records(
+     organization_id,vehicle_id,filled_at,odometer_reading,fuel_type,litres,unit_price
+   ) values (
+     '99980000-0000-4000-8000-000000000010',
+     '99980000-0000-4000-8000-000000000101',
+     '2026-12-02T08:00:00Z',12200,'diesel',20,75
+   );
+ exception when others then v_rejected := true;
+ end;
+ if not v_rejected then
+   raise exception 'New fuel record ignored the corrected odometer reading';
+ end if;
+end
+$odometer$;
+
 insert into public.fleet_fuel_record_corrections(
  organization_id,fuel_record_id,corrected_filled_at,corrected_odometer_reading,
  corrected_fuel_type,corrected_litres,corrected_unit_price,corrected_station_name,
@@ -28,7 +47,7 @@ insert into public.fleet_fuel_record_corrections(
 ) values (
  '99980000-0000-4000-8000-000000000010',
  '99980000-0000-4000-8000-000000000201',
- '2026-12-01T08:00:00Z',12000,'diesel',35,75,'Posto A',true,'REC-001',
+ '2026-12-01T08:00:00Z',12300,'diesel',35,75,'Posto A',true,'REC-001',
  'Quantidade corrigida',false,'Recibo conferido: quantidade incorrecta',
  '99980000-0000-4000-8000-000000000001'
 );
@@ -58,7 +77,7 @@ begin
  if not exists (
    select 1 from public.fleet_fuel_records_effective
    where id='99980000-0000-4000-8000-000000000201'
-     and litres=35 and unit_price=75 and total_amount=2625
+     and odometer_reading=12300 and litres=35 and unit_price=75 and total_amount=2625
      and not is_voided and correction_reason is not null
  ) then raise exception 'Effective fuel view did not apply correction exactly once'; end if;
  if (select count(*) from public.fleet_fuel_records_effective
@@ -74,7 +93,7 @@ insert into public.fleet_fuel_record_corrections(
 ) values (
  '99980000-0000-4000-8000-000000000010',
  '99980000-0000-4000-8000-000000000201',
- '2026-12-01T08:00:00Z',12000,'diesel',35,75,'Posto A',true,'REC-001',
+ '2026-12-01T08:00:00Z',12300,'diesel',35,75,'Posto A',true,'REC-001',
  'Registo anulado',true,'Registo duplicado confirmado',
  '99980000-0000-4000-8000-000000000001'
 );
