@@ -110,6 +110,11 @@ begin
     raise exception 'Insufficient permission to correct this fuel record';
   end if;
 
+  -- Serialize corrections for the same vehicle before checking chronology.
+  perform 1 from public.fleet_vehicles
+  where id = v_record.vehicle_id
+  for update;
+
   -- Preserve odometer chronology against all other fills for this vehicle.
   if exists (
     select 1 from public.fleet_fuel_records f
