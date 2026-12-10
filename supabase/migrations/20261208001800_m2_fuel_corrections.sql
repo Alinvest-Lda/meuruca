@@ -242,6 +242,17 @@ begin
     raise exception 'Fuel vehicle does not belong to the supplied organization';
   end if;
 
+  if nullif(trim(coalesce(new.receipt_reference, '')), '') is not null
+    and exists (
+      select 1 from public.fleet_fuel_records_effective f
+      where f.organization_id = new.organization_id
+        and not f.is_voided
+        and lower(trim(coalesce(f.receipt_reference, ''))) = lower(trim(new.receipt_reference))
+        and lower(trim(coalesce(f.station_name, ''))) = lower(trim(coalesce(new.station_name, '')))
+    ) then
+    raise exception 'This receipt reference is already registered for this station';
+  end if;
+
   select max(odometer_reading) into v_last_odometer
   from public.fleet_fuel_records_effective
   where vehicle_id = new.vehicle_id and organization_id = new.organization_id and not is_voided;
