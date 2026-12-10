@@ -225,6 +225,33 @@ left join lateral (
   limit 1
 ) c on true;
 
+create or replace function public.validate_fleet_fuel_odometer()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  v_vehicle_org uuid;
+  v_last_odometer numeric(12,1);
+begin
+  select organization_id into v_vehicle_org
+  from public.fleet_vehicles where id = new.vehicle_id for update;
+  if v_vehicle_org is distinct from new.organization_id then
+    raise exception 'Fuel vehicle does not belong to the supplied organization';
+  end if;
+
+  select max(odometer_reading) into v_last_odometer
+  from public.fleet_fuel_records_effective
+  where vehicle_id = new.vehicle_id and organization_id = new.organization_id;
+  if v_last_odometer is not null and new.odometer_reading < v_last_odometer then
+    raise exception 'Fuel odometer cannot be lower than the effective previous reading';
+  end if;
+  return new;
+end;
+$;
+revoke all on function public.validate_fleet_fuel_odometer() from public, anon, authenticated;
+
 grant select on public.fleet_fuel_records_effective to authenticated, service_role;
 
 comment on table public.fleet_fuel_record_corrections is
