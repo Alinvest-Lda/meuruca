@@ -94,7 +94,7 @@ export default function HomeScreen() {
 
   const verifyPhoneLink = async () => {
     if (!supabase || !session || !linkPhone) return;
-    if (!/^\\d{6}$/.test(linkPhoneOtp.trim())) {
+    if (!/^\d{6}$/.test(linkPhoneOtp.trim())) {
       setMessage("Introduza o código SMS de 6 dígitos.");
       return;
     }
