@@ -18,7 +18,7 @@ create table public.fleet_fuel_record_corrections (
   is_voided boolean not null default false,
   reason text not null check (length(trim(reason)) between 5 and 500),
   corrected_by uuid not null references auth.users(id),
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default clock_timestamp()
 );
 
 create index fleet_fuel_corrections_record_date_idx
