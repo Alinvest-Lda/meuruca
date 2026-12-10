@@ -418,12 +418,11 @@ export default function FleetScreen() {
       unitPrice: Number(values.unitPrice.replace(",", ".")),
       isVoided,
     });
-    setFuelCorrectionInputs((current) => ({ ...current, [record.id]: {
-      odometer: String(record.odometer_reading),
-      litres: String(record.litres),
-      unitPrice: String(record.unit_price),
-      reason: "",
-    } }));
+    setFuelCorrectionInputs((current) => {
+      const next = { ...current };
+      delete next[record.id];
+      return next;
+    });
   }, isVoided ? "Abastecimento anulado com registo de auditoria." : "Correcção do abastecimento registada e aplicada aos totais operacionais.");
 
   const saveFinancialRecord = () => runSave(async () => {
