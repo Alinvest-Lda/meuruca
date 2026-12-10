@@ -26,6 +26,20 @@ create index fleet_fuel_corrections_record_date_idx
 create index fleet_fuel_corrections_org_date_idx
   on public.fleet_fuel_record_corrections(organization_id, created_at desc);
 
+create or replace function public.guard_fleet_fuel_correction_immutable()
+returns trigger
+language plpgsql
+set search_path = ''
+as $
+begin
+  raise exception 'Fuel corrections are append-only and cannot be changed or deleted';
+end;
+$;
+revoke all on function public.guard_fleet_fuel_correction_immutable() from public, anon, authenticated;
+create trigger fleet_fuel_correction_immutable
+  before update or delete on public.fleet_fuel_record_corrections
+  for each row execute function public.guard_fleet_fuel_correction_immutable();
+
 alter table public.fleet_fuel_record_corrections enable row level security;
 grant select on public.fleet_fuel_record_corrections to authenticated;
 grant all on public.fleet_fuel_record_corrections to service_role;
@@ -187,16 +201,16 @@ select
   f.organization_id,
   f.vehicle_id,
   f.driver_id,
-  coalesce(c.corrected_filled_at, f.filled_at) as filled_at,
-  coalesce(c.corrected_odometer_reading, f.odometer_reading) as odometer_reading,
-  coalesce(c.corrected_fuel_type, f.fuel_type) as fuel_type,
-  coalesce(c.corrected_litres, f.litres) as litres,
-  coalesce(c.corrected_unit_price, f.unit_price) as unit_price,
+  case when c.id is not null then c.corrected_filled_at else f.filled_at end as filled_at,
+  case when c.id is not null then c.corrected_odometer_reading else f.odometer_reading end as odometer_reading,
+  case when c.id is not null then c.corrected_fuel_type else f.fuel_type end as fuel_type,
+  case when c.id is not null then c.corrected_litres else f.litres end as litres,
+  case when c.id is not null then c.corrected_unit_price else f.unit_price end as unit_price,
   round(coalesce(c.corrected_litres, f.litres) * coalesce(c.corrected_unit_price, f.unit_price), 2) as total_amount,
-  coalesce(c.corrected_station_name, f.station_name) as station_name,
-  coalesce(c.corrected_is_full_tank, f.is_full_tank) as is_full_tank,
-  coalesce(c.corrected_receipt_reference, f.receipt_reference) as receipt_reference,
-  coalesce(c.corrected_notes, f.notes) as notes,
+  case when c.id is not null then c.corrected_station_name else f.station_name end as station_name,
+  case when c.id is not null then c.corrected_is_full_tank else f.is_full_tank end as is_full_tank,
+  case when c.id is not null then c.corrected_receipt_reference else f.receipt_reference end as receipt_reference,
+  case when c.id is not null then c.corrected_notes else f.notes end as notes,
   f.created_at,
   coalesce(c.is_voided, false) as is_voided,
   c.reason as correction_reason,
