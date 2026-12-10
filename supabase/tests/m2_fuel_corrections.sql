@@ -32,6 +32,27 @@ insert into public.fleet_fuel_record_corrections(
  'Quantidade corrigida',false,'Recibo conferido: quantidade incorrecta',
  '99980000-0000-4000-8000-000000000001'
 );
+do $immutable$
+declare v_rejected boolean := false;
+begin
+ begin
+   update public.fleet_fuel_record_corrections
+   set reason='Tentativa de alteração'
+   where fuel_record_id='99980000-0000-4000-8000-000000000201';
+ exception when others then v_rejected := true;
+ end;
+ if not v_rejected then raise exception 'Fuel correction history was mutable'; end if;
+
+ v_rejected := false;
+ begin
+   delete from public.fleet_fuel_record_corrections
+   where fuel_record_id='99980000-0000-4000-8000-000000000201';
+ exception when others then v_rejected := true;
+ end;
+ if not v_rejected then raise exception 'Fuel correction history could be deleted'; end if;
+end
+$immutable$;
+
 do $assert$
 begin
  if not exists (
