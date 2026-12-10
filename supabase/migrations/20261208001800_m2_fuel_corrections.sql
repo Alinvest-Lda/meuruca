@@ -129,7 +129,7 @@ begin
   ) or exists (
     select 1 from (
       select distinct on (c.fuel_record_id)
-        c.fuel_record_id, c.corrected_filled_at, c.corrected_odometer_reading
+        c.fuel_record_id, c.corrected_filled_at, c.corrected_odometer_reading, c.is_voided
       from public.fleet_fuel_record_corrections c
       where c.organization_id = v_record.organization_id
         and c.fuel_record_id <> v_record.id
