@@ -61,6 +61,16 @@ A percentagem representa a cobertura dos critérios acima, não a conclusão do 
 - Não foi detectada outra incompatibilidade estática que justifique alterar as migrations nesta passagem. Isto não equivale a validação de execução: constraints, triggers, grants, RLS, funções SECURITY DEFINER e ordem efectiva ainda precisam de execução em PostgreSQL descartável.
 - Os testes SQL M1 disponíveis (`m1_payment_account_mapping.sql`, `m1_payment_idempotency.sql`, `m1_payment_ledger_posting.sql`, `m1_provider_events_reconciliation.sql`, `m1_subscription_gate.sql`, `m1_subscription_gate_fail_closed.sql`, `m1_subscription_provisioning.sql` e `m1_tenant_ledger_smoke.sql`) foram inventariados; ainda não foram executados.
 
+## Revisão estática das migrations M2 013–019
+
+- `013`: fundação das entidades de frota, validação de referências entre organização/viatura/motorista, transições de afectações/actividades, RLS e gate de acesso à aplicação.
+- `014` e `018`: ordens de manutenção e abastecimentos; a segunda migration substitui o validador cronológico e expõe uma vista `security_invoker` para aplicar as políticas das tabelas base. As correcções são append-only e passam por RPC autenticada com verificação de papel.
+- `015`: incidentes com referências do mesmo tenant, transições controladas e notas de resolução obrigatórias.
+- `016`: histórico append-only de criação/edição/estado de viaturas e motoristas, com bloqueio de inactivação quando existe afectação activa.
+- `017`: fecho/reabertura por RPC, autorização por papel, snapshots e eventos de auditoria; DML directo das tabelas de fecho é revogado para os papéis de aplicação.
+- `019`: sincronização do telefone Auth para `profiles` em INSERT e UPDATE OF phone, preservando o nome já existente quando não há novo nome de metadata.
+- Esta é uma revisão estática de código e permissões declaradas; não confirma a execução das migrations, a compatibilidade real do catálogo PostgreSQL, os resultados de RLS nem a entrega SMS. Todos estes pontos permanecem gates de validação.
+
 ## Pendências prioritárias
 1. Manutenção e combustível: validar as migrations, executar testes RLS e integrar custos operacionais nos relatórios sem duplicação no ledger.
 2. Correcções de combustível e fechos diários: validar migrations, RPCs, imutabilidade, ordenação concorrente e RLS em base descartável.
