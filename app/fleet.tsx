@@ -530,7 +530,7 @@ export default function FleetScreen() {
   const selectedDailyClosure = dailyClosures.find((item) => item.close_date === dailyReportDate);
 
   const operationalDiscrepancies = useMemo(() => analyzeFleetOperationalDiscrepancies({
-    activities, fuelRecords, maintenanceOrders, financialRecords: financial,
+    activities, fuelRecords: fuelRecords.filter((item) => !item.is_voided), maintenanceOrders, financialRecords: financial,
   }), [activities, fuelRecords, maintenanceOrders, financial]);
 
   const selectedVehicle = vehicles.find((item) => item.id === selectedVehicleId);
@@ -764,7 +764,7 @@ export default function FleetScreen() {
           {fuelRecords.slice(0, 30).map((record) => {
             const vehicle = vehicles.find((item) => item.id === record.vehicle_id);
             const previousFull = fuelRecords.filter((item) => item.vehicle_id === record.vehicle_id && !item.is_voided && item.fuel_type === record.fuel_type && item.is_full_tank && item.odometer_reading < record.odometer_reading).sort((a,b) => b.odometer_reading-a.odometer_reading)[0];
-            const efficiency = previousFull && record.is_full_tank ? calculateFuelEfficiency(previousFull, record) : null;
+            const efficiency = previousFull && record.is_full_tank && !record.is_voided ? calculateFuelEfficiency(previousFull, record) : null;
             return <View key={record.id} style={s.item}>
               <Text style={s.itemTitle}>{vehicle?.registration_number || "Viatura"} · {record.fuel_type === "diesel" ? "Gasóleo" : record.fuel_type === "petrol" ? "Gasolina" : record.fuel_type === "electric" ? "Electricidade" : record.fuel_type === "lpg" ? "GPL" : "Outro"}</Text>
               <Text style={s.itemMeta}>{new Date(record.filled_at).toLocaleDateString("pt-MZ")} · {record.odometer_reading.toLocaleString("pt-MZ")} km</Text>
