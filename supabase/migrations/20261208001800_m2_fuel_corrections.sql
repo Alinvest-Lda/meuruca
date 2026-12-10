@@ -30,11 +30,11 @@ create or replace function public.guard_fleet_fuel_correction_immutable()
 returns trigger
 language plpgsql
 set search_path = ''
-as $
+as $$
 begin
   raise exception 'Fuel corrections are append-only and cannot be changed or deleted';
 end;
-$;
+$$;
 revoke all on function public.guard_fleet_fuel_correction_immutable() from public, anon, authenticated;
 create trigger fleet_fuel_correction_immutable
   before update or delete on public.fleet_fuel_record_corrections
