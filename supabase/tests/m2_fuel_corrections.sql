@@ -21,6 +21,18 @@ insert into public.fleet_fuel_records(
  '2026-12-01T08:00:00Z',12000,'diesel',40,75,'Posto A',true,'REC-001',
  '99980000-0000-4000-8000-000000000001'
 );
+insert into public.fleet_fuel_record_corrections(
+ organization_id,fuel_record_id,corrected_filled_at,corrected_odometer_reading,
+ corrected_fuel_type,corrected_litres,corrected_unit_price,corrected_station_name,
+ corrected_is_full_tank,corrected_receipt_reference,corrected_notes,is_voided,reason,corrected_by
+) values (
+ '99980000-0000-4000-8000-000000000010',
+ '99980000-0000-4000-8000-000000000201',
+ '2026-12-01T08:00:00Z',12300,'diesel',35,75,'Posto A',true,'REC-001',
+ 'Quantidade corrigida',false,'Recibo conferido: quantidade incorrecta',
+ '99980000-0000-4000-8000-000000000001'
+);
+
 do $duplicate_receipt$
 declare v_rejected boolean := false;
 begin
@@ -58,17 +70,6 @@ begin
 end
 $odometer$;
 
-insert into public.fleet_fuel_record_corrections(
- organization_id,fuel_record_id,corrected_filled_at,corrected_odometer_reading,
- corrected_fuel_type,corrected_litres,corrected_unit_price,corrected_station_name,
- corrected_is_full_tank,corrected_receipt_reference,corrected_notes,is_voided,reason,corrected_by
-) values (
- '99980000-0000-4000-8000-000000000010',
- '99980000-0000-4000-8000-000000000201',
- '2026-12-01T08:00:00Z',12300,'diesel',35,75,'Posto A',true,'REC-001',
- 'Quantidade corrigida',false,'Recibo conferido: quantidade incorrecta',
- '99980000-0000-4000-8000-000000000001'
-);
 do $immutable$
 declare v_rejected boolean := false;
 begin
