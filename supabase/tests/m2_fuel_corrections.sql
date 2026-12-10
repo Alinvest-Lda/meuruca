@@ -21,6 +21,24 @@ insert into public.fleet_fuel_records(
  '2026-12-01T08:00:00Z',12000,'diesel',40,75,'Posto A',true,'REC-001',
  '99980000-0000-4000-8000-000000000001'
 );
+do $duplicate_receipt$
+declare v_rejected boolean := false;
+begin
+ begin
+   insert into public.fleet_fuel_records(
+     organization_id,vehicle_id,filled_at,odometer_reading,fuel_type,litres,unit_price,
+     station_name,receipt_reference
+   ) values (
+     '99980000-0000-4000-8000-000000000010',
+     '99980000-0000-4000-8000-000000000101',
+     '2026-12-02T08:00:00Z',12400,'diesel',20,75,'Posto A','REC-001'
+   );
+ exception when others then v_rejected := true;
+ end;
+ if not v_rejected then raise exception 'Duplicate receipt reference was accepted'; end if;
+end
+$duplicate_receipt$;
+
 do $odometer$
 declare v_rejected boolean := false;
 begin
