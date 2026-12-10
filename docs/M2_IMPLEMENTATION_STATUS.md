@@ -43,19 +43,24 @@ A percentagem representa a cobertura dos critérios acima, não a conclusão do 
 7. Incidentes: registo por viatura e motorista, tipo, gravidade, data/hora, localização, descrição, envolvidos e referência de evidência; ciclo reportada → investigação → resolvida → encerrada, com notas obrigatórias de resolução e controlo de transições na base de dados.
 8. Corrigida a delimitação SQL das funções da migration de manutenção/combustível antes da validação; migration de incidentes criada separadamente.
 9. Ciclo de vida de viaturas e motoristas: edição de dados, activação/inactivação/suspensão e histórico automático de criação, alteração de perfil e mudança de estado. A base de dados impede a inactivação de viatura ou a suspensão/inactivação de motorista enquanto existir afectação activa.
+10. Fecho operacional diário: snapshots persistidos por organização/data, trilho append-only de eventos, fecho e reabertura por RPC com validação de papel e motivo obrigatório; a interface apresenta resumo do dia e histórico.
+11. Correcção de abastecimentos: correcções append-only por snapshot, anulação/reintegração auditável, vista de valores efectivos sem duplicação e exclusão de registos anulados dos indicadores. A validação cronológica e a referência de recibo usam os valores corrigidos.
+12. Autenticação alternativa por telemóvel: registo e entrada com OTP SMS, normalização E.164 (incluindo números moçambicanos), helper com testes unitários e sincronização do telefone para o perfil.
 
 ## Pendências prioritárias
 1. Manutenção e combustível: validar as migrations, executar testes RLS e integrar custos operacionais nos relatórios sem duplicação no ledger.
-2. Incidentes: validar migration, transições, isolamento por organização e política RLS; anexos binários ainda dependem de configuração de Storage e política própria (por agora existe referência textual de evidência).
-3. Ciclo de vida de viaturas e motoristas: validar migration, RLS do histórico e smoke SQL; acrescentar gestão de documentos e alertas de validade da carta.
-4. Actividades: calendário com data/hora programada, validação de odómetro sequencial e regras adicionais de alteração após início.
-5. Fecho operacional diário: delimitação mensal alinhada com o calendário de Moçambique (UTC+02:00) e validação de datas reais; primeira estrutura de fechos persistidos por organização/data, snapshots JSON imutáveis enquanto fechados, reabertura restrita a owner/admin/manager via RPC com motivo obrigatório e trilho de eventos. Interface integrada: confirmação do fecho, estado do dia, histórico de snapshots e eventos de auditoria; pendentes: validar RLS e RPC em ambiente isolado, impressão/exportação e refinar regras de divergência.
-6. Testes RLS por papel e organização, execução dos smoke SQL em ambiente descartável e testes integrados.
-7. Confirmar a aplicação das migrations M2 apenas em ambiente de desenvolvimento; não aplicar em produção nesta fase.
+2. Correcções de combustível e fechos diários: validar migrations, RPCs, imutabilidade, ordenação concorrente e RLS em base descartável.
+3. Autenticação por telemóvel: activar Phone provider e fornecedor SMS no Supabase principal, configurar modelo OTP e testar entrega, reenvio, confirmação, recuperação de sessão e limites de envio.
+4. Incidentes: validar migration, transições, isolamento por organização e política RLS; anexos binários ainda dependem de configuração de Storage e política própria (por agora existe referência textual de evidência).
+5. Ciclo de vida de viaturas e motoristas: validar migration, RLS do histórico e smoke SQL; acrescentar gestão de documentos e alertas de validade da carta.
+6. Actividades: calendário com data/hora programada, validação de odómetro sequencial e regras adicionais de alteração após início.
+7. Fecho operacional diário: validar RLS/RPC em ambiente isolado, impressão/exportação e refinar regras de divergência.
+8. Testes RLS por papel e organização, execução dos smoke SQL em ambiente descartável e testes integrados.
+9. Confirmar a aplicação das migrations M2 apenas em ambiente de desenvolvimento; não aplicar em produção nesta fase.
 
 ## Sequência de migrations e dependências
-- Corrigida a colisão de versões entre ficheiros M1 e M2: as cinco migrations M2 têm agora versões únicas e sequenciais `20261208001300` a `20261208001700`.
-- `013`: fundação operacional da frota e atribuição financeira; `014`: manutenção e combustível; `015`: incidentes; `016`: ciclo de vida de viaturas/motoristas; `017`: fechos diários persistidos e trilho de auditoria.
+- Corrigida a colisão de versões entre ficheiros M1 e M2: as migrations M2 têm agora versões únicas e sequenciais `20261208001300` a `20261208001900`.
+- `013`: fundação operacional da frota e atribuição financeira; `014`: manutenção e combustível; `015`: incidentes; `016`: ciclo de vida de viaturas/motoristas; `017`: fechos diários persistidos e trilho de auditoria; `018`: correcções auditáveis de abastecimentos; `019`: sincronização do telefone de autenticação no perfil.
 - A migration `017` mantém snapshots imutáveis enquanto fechados e permite reabertura apenas por RPC autorizada, com motivo e evento de auditoria.
 - A base Supabase principal `felyxaphbospeubunieb` continua sem migrations M2 aplicadas. A comparação entre os 7 registos aplicados e os ficheiros do repositório confirmou correspondência exacta de versão e nome para todos os 7 migrations já aplicados; foram corrigidos os nomes de ficheiro da fundação M1, hardening de memberships e índices de chaves estrangeiras para corresponder ao histórico remoto. A versão aplicada mais recente continua a ser `20261207220030`.
 - Existem migrations M1 adicionais no repositório (`20261208000100` a `20261208000600` e `20261208000800` a `20261208001200`) que ainda não constam no histórico do Supabase principal. Devem ser revistas e aplicadas na ordem correcta antes das migrations M2 `013` a `017`.
