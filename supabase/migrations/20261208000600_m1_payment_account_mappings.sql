@@ -114,6 +114,14 @@ begin
     raise exception 'Payout mapping requires an expense/liability debit account and asset credit account';
   end if;
 
+  -- Never trust client-supplied audit identities on authenticated writes.
+  -- Trusted backend calls may still supply an explicit actor when auth.uid()
+  -- is absent from a service-role context.
+  if auth.uid() is not null then
+    new.created_by := case when tg_op = 'INSERT' then auth.uid() else old.created_by end;
+    new.updated_by := auth.uid();
+  end if;
+
   new.updated_at := now();
   if tg_op = 'UPDATE' then
     if new.organization_id is distinct from old.organization_id
@@ -175,7 +183,8 @@ begin
   where m.organization_id = v_payment.organization_id
     and m.purpose_code = p_purpose_code
     and m.direction = v_payment.direction
-    and m.is_active;
+    and m.is_active
+  for share;
 
   if not found then
     raise exception 'No active account mapping exists for this organization, purpose and payment direction';
