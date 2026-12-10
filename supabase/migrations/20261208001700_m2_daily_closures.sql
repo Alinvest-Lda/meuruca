@@ -74,7 +74,7 @@ begin
   if v_actor is null
     or not private.has_fleet_app_access(p_organization_id)
     or not private.has_org_role(p_organization_id,array['owner','admin','manager']::public.organization_role[]) then
-    raise exception 'Not authorised to close this fleet day';
+    raise exception 'Not authorised to close this fleet day' using errcode = '42501';
   end if;
   if p_close_date is null or p_summary is null or jsonb_typeof(p_summary) <> 'object'
     or p_discrepancy_snapshot is null or jsonb_typeof(p_discrepancy_snapshot) <> 'array' then
@@ -138,7 +138,7 @@ begin
   if v_actor is null
     or not private.has_fleet_app_access(p_organization_id)
     or not private.has_org_role(p_organization_id,array['owner','admin','manager']::public.organization_role[]) then
-    raise exception 'Not authorised to reopen this fleet day';
+    raise exception 'Not authorised to reopen this fleet day' using errcode = '42501';
   end if;
   if length(trim(coalesce(p_reason,''))) < 3 or length(trim(p_reason)) > 1000 then
     raise exception 'A reopening reason between 3 and 1000 characters is required';
