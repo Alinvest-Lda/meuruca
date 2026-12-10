@@ -45,7 +45,7 @@ A percentagem representa a cobertura dos critérios acima, não a conclusão do 
 9. Ciclo de vida de viaturas e motoristas: edição de dados, activação/inactivação/suspensão e histórico automático de criação, alteração de perfil e mudança de estado. A base de dados impede a inactivação de viatura ou a suspensão/inactivação de motorista enquanto existir afectação activa.
 10. Fecho operacional diário: snapshots persistidos por organização/data, trilho append-only de eventos, fecho e reabertura por RPC com validação de papel e motivo obrigatório; a interface apresenta resumo do dia e histórico.
 11. Correcção de abastecimentos: correcções append-only por snapshot, anulação/reintegração auditável, vista de valores efectivos sem duplicação e exclusão de registos anulados dos indicadores. A validação cronológica e a referência de recibo usam os valores corrigidos.
-12. Autenticação alternativa por telemóvel: registo e entrada com OTP SMS, normalização E.164 (incluindo números moçambicanos), helper com testes unitários e sincronização do telefone para o perfil.
+12. Autenticação alternativa por telemóvel: registo e entrada com OTP SMS, normalização E.164 (incluindo números moçambicanos), associação/verificação de telefone em contas existentes sem duplicar o utilizador, helper com testes unitários e sincronização do telefone para o perfil.
 
 ## Pendências prioritárias
 1. Manutenção e combustível: validar as migrations, executar testes RLS e integrar custos operacionais nos relatórios sem duplicação no ledger.
