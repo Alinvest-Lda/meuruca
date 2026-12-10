@@ -171,7 +171,7 @@ export default function HomeScreen() {
       {organizationLoading ? <ActivityIndicator color="#FFF" /> : <Text style={s.primaryText}>Criar organização</Text>}
     </Pressable>
     {message ? <Text accessibilityRole="alert" style={s.message}>{message}</Text> : null}
-    <Pressable style={s.secondary} onPress={() => { void supabase.auth.signOut(); }}><Text style={s.secondaryText}>Terminar sessão</Text></Pressable>
+    <Pressable style={s.secondary} onPress={() => { void supabase?.auth.signOut(); }}><Text style={s.secondaryText}>Terminar sessão</Text></Pressable>
   </View>;
 
   return <View style={s.container}>
