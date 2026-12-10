@@ -26,6 +26,10 @@ export default function HomeScreen() {
   const [organizations, setOrganizations] = useState<{ id: string; name: string }[]>([]);
   const [organizationName, setOrganizationName] = useState("");
   const [organizationLoading, setOrganizationLoading] = useState(false);
+  const [linkPhone, setLinkPhone] = useState("");
+  const [linkPhoneOtp, setLinkPhoneOtp] = useState("");
+  const [linkPhonePending, setLinkPhonePending] = useState(false);
+  const [linkPhoneBusy, setLinkPhoneBusy] = useState(false);
 
   useEffect(() => {
     if (!supabase) { setLoading(false); return; }
@@ -65,6 +69,53 @@ export default function HomeScreen() {
       setMessage(e instanceof Error ? e.message : "Não foi possível criar a organização.");
     } finally {
       setOrganizationLoading(false);
+    }
+  };
+
+  const requestPhoneLink = async () => {
+    if (!supabase || !session) return;
+    const normalized = normalizePhoneForAuth(linkPhone);
+    if (!normalized) { setMessage("Indique um número válido com indicativo internacional."); return; }
+    setLinkPhoneBusy(true);
+    setMessage("");
+    try {
+      const { error } = await supabase.auth.updateUser({ phone: normalized });
+      if (error) throw error;
+      setLinkPhone(normalized);
+      setLinkPhonePending(true);
+      setLinkPhoneOtp("");
+      setMessage(`Enviámos um código SMS para ${normalized}. Confirme-o para associar o número a esta conta.`);
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : "Não foi possível iniciar a associação do número.");
+    } finally {
+      setLinkPhoneBusy(false);
+    }
+  };
+
+  const verifyPhoneLink = async () => {
+    if (!supabase || !session || !linkPhone) return;
+    if (!/^\\d{6}$/.test(linkPhoneOtp.trim())) {
+      setMessage("Introduza o código SMS de 6 dígitos.");
+      return;
+    }
+    setLinkPhoneBusy(true);
+    setMessage("");
+    try {
+      const { data, error } = await supabase.auth.verifyOtp({
+        phone: linkPhone,
+        token: linkPhoneOtp.trim(),
+        type: "phone_change",
+      });
+      if (error) throw error;
+      if (data.session) setSession(data.session);
+      setLinkPhonePending(false);
+      setLinkPhone("");
+      setLinkPhoneOtp("");
+      setMessage("Número associado à sua conta. Poderá utilizá-lo para iniciar sessão.");
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : "Não foi possível confirmar o número.");
+    } finally {
+      setLinkPhoneBusy(false);
     }
   };
 
@@ -163,6 +214,22 @@ export default function HomeScreen() {
     <Text style={s.brand}>MEURUCA</Text>
     <Text style={s.title}>Bem-vindo à sua gestão sobre rodas.</Text>
     <Text style={s.body}>Sessão iniciada: {session.user.email ?? session.user.phone ?? "utilizador autenticado"}</Text>
+    <View style={s.notice}>
+      <Text style={s.noticeTitle}>Acesso e segurança</Text>
+      <Text style={s.body}>Número associado: {session.user.phone ?? "Ainda não associado"}</Text>
+      {!linkPhonePending ? <>
+        <TextInput accessibilityLabel="Número a associar à conta" placeholder="Número de telemóvel (ex.: 84 123 4567)" value={linkPhone} onChangeText={setLinkPhone} style={s.input} keyboardType="phone-pad" autoComplete="tel" />
+        <Pressable style={s.secondary} onPress={requestPhoneLink} disabled={linkPhoneBusy}>
+          {linkPhoneBusy ? <ActivityIndicator color="#176B55" /> : <Text style={s.secondaryText}>Associar ou alterar número</Text>}
+        </Pressable>
+      </> : <>
+        <TextInput accessibilityLabel="Código SMS para associar número" placeholder="Código SMS de 6 dígitos" value={linkPhoneOtp} onChangeText={setLinkPhoneOtp} style={s.input} keyboardType="number-pad" autoComplete="one-time-code" maxLength={6} />
+        <Pressable style={s.primary} onPress={verifyPhoneLink} disabled={linkPhoneBusy}>
+          {linkPhoneBusy ? <ActivityIndicator color="#FFF" /> : <Text style={s.primaryText}>Confirmar e associar número</Text>}
+        </Pressable>
+        <Pressable style={s.link} onPress={() => { setLinkPhonePending(false); setLinkPhoneOtp(""); setMessage(""); }}><Text style={s.linkText}>Cancelar associação</Text></Pressable>
+      </>}
+    </View>
     <Text style={s.noticeTitle}>As suas organizações</Text>
     {organizations.map((organization) => <Pressable key={organization.id} style={s.organization} onPress={() => router.push({ pathname: "/fleet", params: { organizationId: organization.id } })} accessibilityRole="button" accessibilityLabel={`Abrir frota de ${organization.name}`}><Text style={s.organizationName}>{organization.name}</Text><Text style={s.body}>Abrir gestão da frota</Text></Pressable>)}
     {organizations.length === 0 ? <Text style={s.body}>Ainda não existe uma organização associada à sua conta. Crie a primeira para começar.</Text> : null}
