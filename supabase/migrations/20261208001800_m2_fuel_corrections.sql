@@ -233,7 +233,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare
   v_vehicle_org uuid;
   v_last_odometer numeric(12,1);
@@ -265,7 +265,7 @@ begin
   end if;
   return new;
 end;
-$;
+$$;
 revoke all on function public.validate_fleet_fuel_odometer() from public, anon, authenticated;
 
 grant select on public.fleet_fuel_records_effective to authenticated, service_role;
