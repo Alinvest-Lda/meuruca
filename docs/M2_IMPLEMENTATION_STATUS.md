@@ -2,7 +2,7 @@
 
 **Branch:** `feature/M2-operations`  
 **Base:** `main` em `f1821cc161ec8299b7e3a95a199789310788c9d2`  
-**Último commit de referência:** `8b4302ccf251060c85aacf979b4224051d3ceeee`  
+**Último commit de código M1/M2 revisto:** `459ee2b2c2429fee588c0f955ad68f0be7fad6ce`  
 **Estado:** em desenvolvimento; não integrado na main.
 
 ## Objectivo
@@ -48,9 +48,14 @@ A percentagem representa a cobertura dos critérios acima, não a conclusão do 
 12. Autenticação alternativa por telemóvel: registo e entrada com OTP SMS, normalização E.164 (incluindo números moçambicanos), associação/verificação de telefone em contas existentes sem duplicar o utilizador, helper com testes unitários e sincronização do telefone para o perfil.
 
 ## Evidência de CI (10/12/2026)
-- Commit `8b4302c`: workflow push #472 concluído com sucesso; `npm install`, `npm run typecheck`, `npm test -- --runInBand` e `npm run build:web` aprovados.
-- Workflow do PR #3 (#473) também concluído com sucesso.
-- Estes resultados validam TypeScript, testes Jest e build Web; não executam os smoke tests SQL nem validam entrega real de SMS.
+- Commit `8b4302c`: workflow push #472 e workflow do PR #3 (#473) concluídos com sucesso; `npm install`, `npm run typecheck`, `npm test -- --runInBand` e `npm run build:web` aprovados.
+- Commit `459ee2b`: workflow push #478 submetido e ainda pendente na última consulta. Não assumir aprovação até terminar.
+- Estes workflows validam TypeScript, testes Jest e build Web; não executam os smoke tests SQL nem validam entrega real de SMS.
+
+## Revisão das migrations M1 pendentes
+- Foi identificada uma divergência entre `create_payment_request` (migration `002`), que aceitava `p_created_by = NULL`, e o trigger `tenant_payment_creator_guard` (migration `010`), que exige um membro activo em todos os pagamentos de organização. A migration `002` foi corrigida para exigir o criador activo; o teste `m1_payment_idempotency.sql` já contém o cenário de regressão para criador ausente.
+- Na migration `006`, a inserção de mapeamentos passa a fixar `created_by`/`updated_by` a `auth.uid()` quando a chamada é de um utilizador autenticado; a publicação contabilística bloqueia o mapeamento com `FOR SHARE` durante o lançamento, evitando alteração concorrente das contas seleccionadas.
+- As duas correcções estão no código da branch, mas os smoke tests SQL ainda não foram executados em base descartável.
 
 ## Pendências prioritárias
 1. Manutenção e combustível: validar as migrations, executar testes RLS e integrar custos operacionais nos relatórios sem duplicação no ledger.
