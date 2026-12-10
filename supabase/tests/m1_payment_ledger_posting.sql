@@ -283,6 +283,6 @@ begin
   if not v_rejected then
     raise exception 'A reversed payment was posted after its provider reversal';
   end if;
-end $;
+end $$;
 
 rollback;
