@@ -3,18 +3,10 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 
 import { useRouter } from "expo-router";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
+import { normalizePhoneForAuth } from "@/modules/auth/phone";
 
 type AuthMode = "login" | "register" | "recovery";
 type AuthMethod = "email" | "phone";
-
-function normalizePhone(value: string): string | null {
-  const trimmed = value.trim();
-  const digits = trimmed.replace(/[^0-9]/g, "");
-  if (/^\+[1-9]\d{7,14}$/.test(trimmed)) return trimmed;
-  if (/^258\d{9}$/.test(digits)) return `+${digits}`;
-  if (/^\d{9}$/.test(digits)) return `+258${digits}`;
-  return null;
-}
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -101,7 +93,7 @@ export default function HomeScreen() {
           if (error) throw error;
           setMessage("Número confirmado. A sessão foi iniciada.");
         } else {
-          const normalized = normalizePhone(phone);
+          const normalized = normalizePhoneForAuth(phone);
           if (!normalized) throw new Error("Indique um número válido com indicativo internacional. Para Moçambique, pode usar 84 123 4567 ou +258 84 123 4567.");
           const { error } = await supabase.auth.signInWithOtp({
             phone: normalized,
