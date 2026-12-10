@@ -116,6 +116,7 @@ begin
     where f.organization_id = v_record.organization_id
       and f.vehicle_id = v_record.vehicle_id
       and f.id <> v_record.id
+      and not exists (select 1 from public.fleet_fuel_record_corrections cx where cx.fuel_record_id = f.id)
       and (
         (f.filled_at < p_corrected_filled_at and f.odometer_reading > p_corrected_odometer_reading)
         or (f.filled_at > p_corrected_filled_at and f.odometer_reading < p_corrected_odometer_reading)
