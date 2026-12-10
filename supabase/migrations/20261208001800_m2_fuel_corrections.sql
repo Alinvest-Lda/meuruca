@@ -141,6 +141,8 @@ begin
     raise exception 'Corrected odometer conflicts with the vehicle fuel history';
   end if;
 
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_record.organization_id::text, 0));
+
   if nullif(trim(coalesce(p_corrected_receipt_reference, '')), '') is not null
     and exists (
       select 1
@@ -241,6 +243,8 @@ begin
   if v_vehicle_org is distinct from new.organization_id then
     raise exception 'Fuel vehicle does not belong to the supplied organization';
   end if;
+
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(new.organization_id::text, 0));
 
   if nullif(trim(coalesce(new.receipt_reference, '')), '') is not null
     and exists (
