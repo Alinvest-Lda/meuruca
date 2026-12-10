@@ -2,7 +2,7 @@
 
 **Branch:** `feature/M2-operations`  
 **Base:** `main` em `f1821cc161ec8299b7e3a95a199789310788c9d2`  
-**Último commit de referência:** consultar o histórico Git para o SHA mais recente  
+**Último commit de referência:** `8b4302ccf251060c85aacf979b4224051d3ceeee`  
 **Estado:** em desenvolvimento; não integrado na main.
 
 ## Objectivo
@@ -47,6 +47,11 @@ A percentagem representa a cobertura dos critérios acima, não a conclusão do 
 11. Correcção de abastecimentos: correcções append-only por snapshot, anulação/reintegração auditável, vista de valores efectivos sem duplicação e exclusão de registos anulados dos indicadores. A validação cronológica e a referência de recibo usam os valores corrigidos.
 12. Autenticação alternativa por telemóvel: registo e entrada com OTP SMS, normalização E.164 (incluindo números moçambicanos), associação/verificação de telefone em contas existentes sem duplicar o utilizador, helper com testes unitários e sincronização do telefone para o perfil.
 
+## Evidência de CI (10/12/2026)
+- Commit `8b4302c`: workflow push #472 concluído com sucesso; `npm install`, `npm run typecheck`, `npm test -- --runInBand` e `npm run build:web` aprovados.
+- Workflow do PR #3 (#473) também concluído com sucesso.
+- Estes resultados validam TypeScript, testes Jest e build Web; não executam os smoke tests SQL nem validam entrega real de SMS.
+
 ## Pendências prioritárias
 1. Manutenção e combustível: validar as migrations, executar testes RLS e integrar custos operacionais nos relatórios sem duplicação no ledger.
 2. Correcções de combustível e fechos diários: validar migrations, RPCs, imutabilidade, ordenação concorrente e RLS em base descartável.
@@ -62,8 +67,8 @@ A percentagem representa a cobertura dos critérios acima, não a conclusão do 
 - Corrigida a colisão de versões entre ficheiros M1 e M2: as migrations M2 têm agora versões únicas e sequenciais `20261208001300` a `20261208001900`.
 - `013`: fundação operacional da frota e atribuição financeira; `014`: manutenção e combustível; `015`: incidentes; `016`: ciclo de vida de viaturas/motoristas; `017`: fechos diários persistidos e trilho de auditoria; `018`: correcções auditáveis de abastecimentos; `019`: sincronização do telefone de autenticação no perfil.
 - A migration `017` mantém snapshots imutáveis enquanto fechados e permite reabertura apenas por RPC autorizada, com motivo e evento de auditoria.
-- A base Supabase principal `felyxaphbospeubunieb` continua sem migrations M2 aplicadas. A comparação entre os 7 registos aplicados e os ficheiros do repositório confirmou correspondência exacta de versão e nome para todos os 7 migrations já aplicados; foram corrigidos os nomes de ficheiro da fundação M1, hardening de memberships e índices de chaves estrangeiras para corresponder ao histórico remoto. A versão aplicada mais recente continua a ser `20261207220030`.
-- Existem migrations M1 adicionais no repositório (`20261208000100` a `20261208000600` e `20261208000800` a `20261208001200`) que ainda não constam no histórico do Supabase principal. Devem ser revistas e aplicadas na ordem correcta antes das migrations M2 `013` a `017`.
+- A base Supabase principal `felyxaphbospeubunieb` está activa e mantém exactamente 7 migrations registadas, de `20261207213700` a `20261207220030`; nenhuma migration M2 foi aplicada. As 7 versões/nome correspondem aos ficheiros M1 iniciais do repositório. A versão aplicada mais recente continua a ser `20261207220030`.
+- Existem **11 migrations M1 adicionais pendentes** no repositório (`20261208000100` a `20261208000600` e `20261208000800` a `20261208001200`); nenhuma consta no histórico do Supabase principal. A cadeia M2 `013`–`019` depende destas actualizações M1 (incluindo o gate de subscrição e os componentes financeiros), pelo que a revisão e validação destas 11 migrations é um bloqueio anterior à validação/aplicação de M2. Não aplicar directamente `013`–`019` sobre o estado actual da base principal.
 - O teste SQL de fecho diário foi ajustado para preparar uma subscrição activa de teste e usar a data corrente de `Africa/Maputo`, porque o controlo de subscrição M1 bloqueia operações da aplicação sem período válido.
 - A função `private.has_fleet_app_access` foi endurecida: verifica primeiro a membership activa e devolve `false` para organizações alheias, sem invocar o gate de subscrição para um utilizador não membro. Isto evita que consultas globais de listas falhem com excepção de autorização ao encontrar linhas de outra organização.
 - O smoke test de frota passou a usar um segundo proprietário numa organização distinta e verifica que uma consulta sem filtro de organização só devolve as viaturas do tenant autenticado.
