@@ -142,6 +142,9 @@ export interface FleetFuelRecord {
   receipt_reference: string | null;
   notes: string | null;
   created_at: string;
+  is_voided?: boolean;
+  correction_reason?: string | null;
+  corrected_at?: string | null;
 }
 
 
