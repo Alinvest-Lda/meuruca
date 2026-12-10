@@ -1,0 +1,218 @@
+-- M2: append-only, auditable fuel corrections.
+-- Original fuel rows remain immutable. Effective values are exposed through
+-- a security-invoker view so operational reports never add original + correction.
+
+create table public.fleet_fuel_record_corrections (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references public.organizations(id) on delete restrict,
+  fuel_record_id uuid not null references public.fleet_fuel_records(id) on delete restrict,
+  corrected_filled_at timestamptz not null,
+  corrected_odometer_reading numeric(12,1) not null check (corrected_odometer_reading >= 0),
+  corrected_fuel_type text not null check (corrected_fuel_type in ('petrol','diesel','electric','lpg','other')),
+  corrected_litres numeric(12,3) not null check (corrected_litres > 0 and corrected_litres <= 10000),
+  corrected_unit_price numeric(14,2) not null check (corrected_unit_price > 0),
+  corrected_station_name text,
+  corrected_is_full_tank boolean not null,
+  corrected_receipt_reference text,
+  corrected_notes text,
+  is_voided boolean not null default false,
+  reason text not null check (length(trim(reason)) between 5 and 500),
+  corrected_by uuid not null references auth.users(id),
+  created_at timestamptz not null default now()
+);
+
+create index fleet_fuel_corrections_record_date_idx
+  on public.fleet_fuel_record_corrections(fuel_record_id, created_at desc, id desc);
+create index fleet_fuel_corrections_org_date_idx
+  on public.fleet_fuel_record_corrections(organization_id, created_at desc);
+
+alter table public.fleet_fuel_record_corrections enable row level security;
+grant select on public.fleet_fuel_record_corrections to authenticated;
+grant all on public.fleet_fuel_record_corrections to service_role;
+
+create policy fleet_fuel_corrections_read
+  on public.fleet_fuel_record_corrections
+  for select to authenticated
+  using (
+    private.has_fleet_app_access(organization_id)
+    and private.can_access_fleet_vehicle(
+      organization_id,
+      (select f.vehicle_id from public.fleet_fuel_records f where f.id = fuel_record_id)
+    )
+  );
+
+create or replace function public.correct_fleet_fuel_record(
+  p_fuel_record_id uuid,
+  p_reason text,
+  p_corrected_filled_at timestamptz,
+  p_corrected_odometer_reading numeric,
+  p_corrected_fuel_type text,
+  p_corrected_litres numeric,
+  p_corrected_unit_price numeric,
+  p_corrected_station_name text,
+  p_corrected_is_full_tank boolean,
+  p_corrected_receipt_reference text,
+  p_corrected_notes text,
+  p_is_voided boolean default false
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_record public.fleet_fuel_records%rowtype;
+  v_user_id uuid := auth.uid();
+  v_correction_id uuid;
+begin
+  if v_user_id is null then
+    raise exception 'Authentication is required';
+  end if;
+  if length(trim(coalesce(p_reason, ''))) < 5 or length(trim(p_reason)) > 500 then
+    raise exception 'A correction reason between 5 and 500 characters is required';
+  end if;
+  if p_corrected_filled_at is null
+    or p_corrected_odometer_reading is null or p_corrected_odometer_reading < 0
+    or p_corrected_fuel_type not in ('petrol','diesel','electric','lpg','other')
+    or p_corrected_litres is null or p_corrected_litres <= 0 or p_corrected_litres > 10000
+    or p_corrected_unit_price is null or p_corrected_unit_price <= 0
+    or p_corrected_is_full_tank is null then
+    raise exception 'Corrected fuel values are invalid';
+  end if;
+
+  select * into v_record
+  from public.fleet_fuel_records
+  where id = p_fuel_record_id
+  for update;
+
+  if not found then
+    raise exception 'Fuel record was not found';
+  end if;
+  if not private.has_fleet_app_access(v_record.organization_id)
+    or not private.has_org_role(
+      v_record.organization_id,
+      array['owner','admin','manager']::public.organization_role[]
+    ) then
+    raise exception 'Insufficient permission to correct this fuel record';
+  end if;
+
+  -- Preserve odometer chronology against all other fills for this vehicle.
+  if exists (
+    select 1 from public.fleet_fuel_records f
+    where f.organization_id = v_record.organization_id
+      and f.vehicle_id = v_record.vehicle_id
+      and f.id <> v_record.id
+      and (
+        (f.filled_at < p_corrected_filled_at and f.odometer_reading > p_corrected_odometer_reading)
+        or (f.filled_at > p_corrected_filled_at and f.odometer_reading < p_corrected_odometer_reading)
+      )
+  ) or exists (
+    select 1 from (
+      select distinct on (c.fuel_record_id)
+        c.fuel_record_id, c.corrected_filled_at, c.corrected_odometer_reading
+      from public.fleet_fuel_record_corrections c
+      where c.organization_id = v_record.organization_id
+        and c.fuel_record_id <> v_record.id
+      order by c.fuel_record_id, c.created_at desc, c.id desc
+    ) latest
+    join public.fleet_fuel_records f on f.id = latest.fuel_record_id
+    where f.vehicle_id = v_record.vehicle_id
+      and (
+        (latest.corrected_filled_at < p_corrected_filled_at and latest.corrected_odometer_reading > p_corrected_odometer_reading)
+        or (latest.corrected_filled_at > p_corrected_filled_at and latest.corrected_odometer_reading < p_corrected_odometer_reading)
+      )
+  ) then
+    raise exception 'Corrected odometer conflicts with the vehicle fuel history';
+  end if;
+
+  if nullif(trim(coalesce(p_corrected_receipt_reference, '')), '') is not null
+    and exists (
+      select 1
+      from public.fleet_fuel_records f
+      where f.organization_id = v_record.organization_id
+        and f.id <> v_record.id
+        and lower(trim(coalesce(f.receipt_reference, ''))) = lower(trim(p_corrected_receipt_reference))
+        and lower(trim(coalesce(f.station_name, ''))) = lower(trim(coalesce(p_corrected_station_name, '')))
+        and not exists (
+          select 1 from public.fleet_fuel_record_corrections c
+          where c.fuel_record_id = f.id
+        )
+      union all
+      select 1
+      from (
+        select distinct on (c.fuel_record_id) c.*
+        from public.fleet_fuel_record_corrections c
+        join public.fleet_fuel_records f on f.id = c.fuel_record_id
+        where c.organization_id = v_record.organization_id
+          and f.id <> v_record.id
+        order by c.fuel_record_id, c.created_at desc, c.id desc
+      ) c
+      where not c.is_voided
+        and lower(trim(coalesce(c.corrected_receipt_reference, ''))) = lower(trim(p_corrected_receipt_reference))
+        and lower(trim(coalesce(c.corrected_station_name, ''))) = lower(trim(coalesce(p_corrected_station_name, '')))
+    ) then
+    raise exception 'This receipt reference is already registered for this station';
+  end if;
+
+  insert into public.fleet_fuel_record_corrections (
+    organization_id, fuel_record_id, corrected_filled_at,
+    corrected_odometer_reading, corrected_fuel_type, corrected_litres,
+    corrected_unit_price, corrected_station_name, corrected_is_full_tank,
+    corrected_receipt_reference, corrected_notes, is_voided, reason, corrected_by
+  ) values (
+    v_record.organization_id, v_record.id, p_corrected_filled_at,
+    p_corrected_odometer_reading, p_corrected_fuel_type, p_corrected_litres,
+    p_corrected_unit_price, nullif(trim(p_corrected_station_name), ''),
+    p_corrected_is_full_tank, nullif(trim(p_corrected_receipt_reference), ''),
+    nullif(trim(p_corrected_notes), ''), coalesce(p_is_voided, false),
+    trim(p_reason), v_user_id
+  ) returning id into v_correction_id;
+
+  return v_correction_id;
+end;
+$$;
+
+revoke all on function public.correct_fleet_fuel_record(
+  uuid,text,timestamptz,numeric,text,numeric,numeric,text,boolean,text,text,boolean
+) from public, anon;
+grant execute on function public.correct_fleet_fuel_record(
+  uuid,text,timestamptz,numeric,text,numeric,numeric,text,boolean,text,text,boolean
+) to authenticated;
+
+create or replace view public.fleet_fuel_records_effective
+with (security_invoker = true)
+as
+select
+  f.id,
+  f.organization_id,
+  f.vehicle_id,
+  f.driver_id,
+  coalesce(c.corrected_filled_at, f.filled_at) as filled_at,
+  coalesce(c.corrected_odometer_reading, f.odometer_reading) as odometer_reading,
+  coalesce(c.corrected_fuel_type, f.fuel_type) as fuel_type,
+  coalesce(c.corrected_litres, f.litres) as litres,
+  coalesce(c.corrected_unit_price, f.unit_price) as unit_price,
+  round(coalesce(c.corrected_litres, f.litres) * coalesce(c.corrected_unit_price, f.unit_price), 2) as total_amount,
+  coalesce(c.corrected_station_name, f.station_name) as station_name,
+  coalesce(c.corrected_is_full_tank, f.is_full_tank) as is_full_tank,
+  coalesce(c.corrected_receipt_reference, f.receipt_reference) as receipt_reference,
+  coalesce(c.corrected_notes, f.notes) as notes,
+  f.created_at,
+  coalesce(c.is_voided, false) as is_voided,
+  c.reason as correction_reason,
+  c.created_at as corrected_at
+from public.fleet_fuel_records f
+left join lateral (
+  select c.*
+  from public.fleet_fuel_record_corrections c
+  where c.fuel_record_id = f.id
+  order by c.created_at desc, c.id desc
+  limit 1
+) c on true;
+
+grant select on public.fleet_fuel_records_effective to authenticated, service_role;
+
+comment on table public.fleet_fuel_record_corrections is
+  'Append-only full-snapshot corrections for immutable fuel records. Latest correction defines effective values; voiding excludes the record from operational totals.';
+comment on view public.fleet_fuel_records_effective is
+  'Effective fuel values with latest correction applied exactly once; voided records remain visible for audit but must be excluded from totals.';
