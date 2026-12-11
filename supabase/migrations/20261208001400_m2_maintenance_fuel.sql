@@ -143,6 +143,7 @@ as $$
 declare
   v_vehicle_org uuid;
   v_driver_org uuid;
+  v_driver_id uuid;
 begin
   select organization_id into v_vehicle_org
   from public.fleet_vehicles where id = new.vehicle_id;
@@ -150,11 +151,16 @@ begin
     raise exception 'Vehicle does not belong to the supplied organization';
   end if;
 
-  if tg_table_name = 'fleet_fuel_records' and new.driver_id is not null then
-    select organization_id into v_driver_org
-    from public.fleet_drivers where id = new.driver_id;
-    if v_driver_org is distinct from new.organization_id then
-      raise exception 'Driver does not belong to the supplied organization';
+  -- The trigger is shared by two tables; NEW is a generic record and
+  -- direct NEW.driver_id access fails for maintenance rows.
+  if tg_table_name = 'fleet_fuel_records' then
+    v_driver_id := nullif(to_jsonb(new)->>'driver_id', '')::uuid;
+    if v_driver_id is not null then
+      select organization_id into v_driver_org
+      from public.fleet_drivers where id = v_driver_id;
+      if v_driver_org is distinct from new.organization_id then
+        raise exception 'Driver does not belong to the supplied organization';
+      end if;
     end if;
   end if;
   return new;
