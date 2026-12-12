@@ -21,7 +21,8 @@ import type {
   FleetMaintenanceOrder, FleetFuelRecord, FleetFuelType, FleetIncident,
   FleetIncidentType, FleetIncidentSeverity, FleetVehicleStatus, FleetDriverStatus, FleetEntityHistory, FleetDailyClosure, FleetDailyClosureEvent,
 } from "@/modules/fleet/types";
-import { getOfflineQueueCounts, synchronizeOfflineQueue } from "@/storage/offline-queue";
+import { getOfflineQueueCounts } from "@/storage/offline-queue";
+import { synchronizeOfflineQueue } from "@/storage/offline-sync";
 import { createSupabaseOfflineSyncTransport } from "@/storage/supabase-offline-transport";
 import { saveFleetCreate } from "@/storage/fleet-offline-create";
 
