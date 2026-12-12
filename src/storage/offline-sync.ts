@@ -52,11 +52,15 @@ export function isRetryDue(
  */
 export async function synchronizeOfflineQueue(
   organizationId: string,
+  actorId: string,
   transport: OfflineSyncTransport,
   options: { limit?: number; now?: () => number } = {},
 ): Promise<OfflineSyncResult> {
   if (typeof organizationId !== "string" || !organizationId.trim()) {
     throw new Error("A organização é obrigatória para sincronizar a fila.");
+  }
+  if (typeof actorId !== "string" || !actorId.trim()) {
+    throw new Error("A identidade do utilizador é obrigatória para sincronizar a fila.");
   }
   const limit = options.limit ?? 20;
   if (!Number.isSafeInteger(limit) || limit < 1) {
@@ -65,8 +69,8 @@ export async function synchronizeOfflineQueue(
   const batchSize = Math.min(limit, MAX_BATCH_SIZE);
   const now = options.now ?? Date.now;
 
-  await resetStaleProcessingOperations(organizationId);
-  const candidates = await getPendingOfflineOperations(organizationId, Math.min(200, batchSize * 4));
+  await resetStaleProcessingOperations(organizationId, actorId);
+  const candidates = await getPendingOfflineOperations(organizationId, actorId, Math.min(200, batchSize * 4));
   const result: OfflineSyncResult = {
     scanned: candidates.length, synced: 0, failed: 0, skipped: 0, exhausted: 0,
   };
@@ -80,7 +84,7 @@ export async function synchronizeOfflineQueue(
       else result.skipped += 1;
       continue;
     }
-    const claimed = await markOfflineOperationProcessing(operation.id, organizationId);
+    const claimed = await markOfflineOperationProcessing(operation.id, organizationId, actorId);
     if (!claimed) {
       result.skipped += 1;
       continue;
@@ -88,16 +92,17 @@ export async function synchronizeOfflineQueue(
     try {
       await transport.send({
         organizationId,
+        actorId,
         operation: operation.operation,
         payload: operation.payload,
         idempotencyKey: operation.idempotencyKey,
       });
-      const confirmed = await markOfflineOperationSynced(operation.id, organizationId);
+      const confirmed = await markOfflineOperationSynced(operation.id, organizationId, actorId);
       if (confirmed) result.synced += 1;
       else result.skipped += 1;
     } catch (error) {
       const reason = error instanceof Error ? error.message : "Falha desconhecida no envio.";
-      const recorded = await markOfflineOperationFailed(operation.id, organizationId, reason);
+      const recorded = await markOfflineOperationFailed(operation.id, organizationId, actorId, reason);
       if (recorded) result.failed += 1;
       else result.skipped += 1;
     }
