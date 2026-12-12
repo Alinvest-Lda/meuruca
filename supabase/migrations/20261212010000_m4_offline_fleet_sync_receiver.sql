@@ -106,11 +106,13 @@ begin
   if v_receipt.operation <> p_operation or v_receipt.payload <> p_payload then
     raise exception 'Idempotency key was already used with a different command' using errcode = '23505';
   end if;
-  if v_receipt.result is not null then
-    return v_receipt.result;
-  end if;
+  -- Ownership must be checked before returning a completed idempotent result.
+  -- Otherwise another member could replay a known key and read the first actor's row.
   if v_receipt.created_by <> v_actor then
     raise exception 'Idempotency key belongs to another actor' using errcode = '42501';
+  end if;
+  if v_receipt.result is not null then
+    return v_receipt.result;
   end if;
 
   case p_operation
