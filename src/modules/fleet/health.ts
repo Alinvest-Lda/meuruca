@@ -106,7 +106,10 @@ export function buildFleetHealthSummary(input: {
     else confirmedExpenseMzn += record.amount;
   }
 
-  const fuelCostMzn = (input.fuelRecords ?? []).filter(r => !r.is_voided).reduce((sum, r) => sum + r.total_amount, 0);\n  const completedMaintenanceCostMzn = input.maintenanceOrders.filter(o => o.status === "completed").reduce((sum, o) => sum + o.cost_amount, 0);\n\n  const countVehicle = (status: FleetVehicle["status"]) => input.vehicles.filter(v => v.status === status).length;
+  const fuelCostMzn = (input.fuelRecords ?? []).filter(r => !r.is_voided).reduce((sum, r) => sum + r.total_amount, 0);
+  const completedMaintenanceCostMzn = input.maintenanceOrders.filter(o => o.status === "completed").reduce((sum, o) => sum + o.cost_amount, 0);
+
+  const countVehicle = (status: FleetVehicle["status"]) => input.vehicles.filter(v => v.status === status).length;
   const countDriver = (status: FleetDriver["status"]) => input.drivers.filter(d => d.status === status).length;
   const countActivity = (status: FleetActivity["status"]) => input.activities.filter(a => a.status === status).length;
   const openIncidents = input.incidents.filter(i => i.status !== "resolved" && i.status !== "closed");
