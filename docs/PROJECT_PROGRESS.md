@@ -6,7 +6,7 @@
 
 ## Progresso global
 
-**47% de execução funcional ponderada (estimativa revista após integração do receptor remoto e sincronização por utilizador).** O total considera apenas os milestones de entrega funcional: M2 (40%), M3 (35%) e M4 (25%). M1 é o marco final de validação integrada e é apresentado separadamente para evitar dupla contagem.
+**48% de execução funcional ponderada (estimativa revista após integração do receptor remoto e sincronização por utilizador).** O total considera apenas os milestones de entrega funcional: M2 (40%), M3 (35%) e M4 (25%). M1 é o marco final de validação integrada e é apresentado separadamente para evitar dupla contagem.
 
 | Milestone | Peso no total funcional | Progresso estimado | Contributo |
 |---|---:|---:|---:|
@@ -61,17 +61,20 @@ Continuam pendentes teste real de OTP SMS, validação em Android, revisão fina
 - `4c6e25a`: teste de regressão para fronteira de data local de Maputo.
 - `f1ac5c0`: transições da fila offline protegidas por organização.
 - `c54473e`: documentação das transições da fila offline por organização.
-- Workflow #558, commit `0b0c07f`: TypeScript, Jest, build Web, migrations completas e testes SQL/smoke/security concluídos com sucesso.
+- Workflow #48947188912: migrations completas e testes SQL/smoke/security concluídos; typecheck posterior falhou nos testes e as assinaturas foram corrigidas. Aguarda-se nova execução integral.
 - `f182f9b`: validação de entradas da fila offline — IDs, limites, intervalos e motivos de falha.
 - `16a5c9c`: testes unitários para entradas inválidas da fila offline.
 - `0dba1c1` e `0b0c07f`: prioridade de operações novas e documentação da regra de escalonamento.
-- `4ce5683` e `707cdeb`: correcção e teste de regressão para evitar starvation de operações elegíveis por retries ainda em backoff. Esta última alteração aguarda execução do CI.
+- `011b2a3`: isolamento da fila offline por utilizador e validação da sessão antes do envio.
+- `61872a7`: verificação da autoria antes de devolver respostas idempotentes.
+- `deb4d73` e `113b44a`: validação de pertença das viaturas/motoristas referenciados e teste de referência entre organizações.
+- `ec6af4e` e `df0425f`: correcções de typecheck dos testes.
 - O ramo permanece em `feature/M2-operations`; PR #3 continua Draft. A `main` não foi alterada e não foi efectuado deploy.
 
 ## Bloqueios prioritários
 
-1. Confirmar CI verde no commit `707cdeb`, incluindo o teste de regressão de starvation.
-2. Completar sincronizador de rede, retries/backoff, resolução de conflitos e anexos.
+1. Confirmar CI verde após as correcções de typecheck e os novos testes de segurança da RPC.
+2. Completar resolução de conflitos em edição/remoção, sincronização de anexos e automações.
 3. Fechar relatórios e validações funcionais de M2.
 4. Completar os fluxos de contratos, comprovativos e gestão financeira de M3.
 5. Testar OTP SMS com fornecedor configurado e executar testes em Android.
