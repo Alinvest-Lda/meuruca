@@ -20,8 +20,11 @@ create index fleet_sync_receipts_created_idx
 alter table public.fleet_sync_receipts enable row level security;
 revoke all on public.fleet_sync_receipts from public, anon, authenticated;
 
+drop function if exists public.sync_fleet_operation(uuid,text,jsonb,text);
+
 create or replace function public.sync_fleet_operation(
   p_organization_id uuid,
+  p_actor_id uuid,
   p_operation text,
   p_payload jsonb,
   p_idempotency_key text
@@ -44,6 +47,9 @@ begin
   end if;
   if p_organization_id is null then
     raise exception 'Organization is required' using errcode = '22023';
+  end if;
+  if p_actor_id is null or p_actor_id <> v_actor then
+    raise exception 'Actor does not match the authenticated session' using errcode = '42501';
   end if;
   if p_payload is null or jsonb_typeof(p_payload) <> 'object'
      or pg_catalog.octet_length(p_payload::text) > 32768 then
@@ -238,5 +244,5 @@ begin
 end;
 $$;
 
-revoke all on function public.sync_fleet_operation(uuid,text,jsonb,text) from public,anon;
-grant execute on function public.sync_fleet_operation(uuid,text,jsonb,text) to authenticated;
+revoke all on function public.sync_fleet_operation(uuid,uuid,text,jsonb,text) from public,anon;
+grant execute on function public.sync_fleet_operation(uuid,uuid,text,jsonb,text) to authenticated;
