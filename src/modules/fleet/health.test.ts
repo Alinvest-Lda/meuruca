@@ -51,6 +51,15 @@ describe("cross-functional fleet health summary", () => {
     });
   });
 
+  it("uses the Maputo calendar date around UTC midnight", () => {
+    const result = buildFleetHealthSummary({
+      vehicles: [], drivers: [{ ...driver, licence_expiry: "2026-12-11" }], activities: [],
+      maintenanceOrders: [], incidents: [], financialRecords: [],
+      asOf: "2026-12-11T23:30:00.000Z",
+    });
+    expect(result.alerts.map(alert => alert.code)).toContain("licence_expired");
+  });
+
   it("rejects an invalid reference date", () => {
     expect(() => buildFleetHealthSummary({
       vehicles: [], drivers: [], activities: [], maintenanceOrders: [], incidents: [],
