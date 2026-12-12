@@ -1,0 +1,44 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { OfflineSyncTransport } from "./offline-sync";
+
+type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
+
+const SUPPORTED_OPERATIONS = new Set([
+  "vehicle.create",
+  "driver.create",
+  "assignment.create",
+  "activity.create",
+  "maintenance.create",
+  "fuel.create",
+  "incident.create",
+]);
+
+/**
+ * Adapts the local queue to the authenticated, server-side idempotent RPC.
+ * Payloads use the RPC's documented snake_case allowlist. Authorization is
+ * always decided by the server from the current Supabase session.
+ */
+export function createSupabaseOfflineSyncTransport(
+  client: SupabaseClient,
+): OfflineSyncTransport {
+  return {
+    async send(input) {
+      if (!SUPPORTED_OPERATIONS.has(input.operation)) {
+        throw new Error(`Operação offline não suportada: ${input.operation}`);
+      }
+      if (!input.organizationId.trim() || !input.idempotencyKey.trim()) {
+        throw new Error("A organização e a chave idempotente são obrigatórias.");
+      }
+      const { data, error } = await client.rpc("sync_fleet_operation", {
+        p_organization_id: input.organizationId,
+        p_operation: input.operation,
+        p_payload: input.payload as Json,
+        p_idempotency_key: input.idempotencyKey,
+      });
+      if (error) throw new Error(error.message || "Falha na sincronização remota.");
+      if (!data || typeof data !== "object" || Array.isArray(data) || !("id" in data)) {
+        throw new Error("O servidor não confirmou o registo sincronizado.");
+      }
+    },
+  };
+}
