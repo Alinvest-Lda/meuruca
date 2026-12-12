@@ -111,6 +111,22 @@ describe("synchronizeOfflineQueue", () => {
     expect(result.synced).toBe(0);
   });
 
+  it("never sends a queued operation owned by another account", async () => {
+    queue.recover.mockResolvedValue(0);
+    queue.get.mockResolvedValue([{
+      id: 11, organizationId: "org-a", actorId: "user-b", operation: "vehicle.create",
+      payload: { registration_number: "ABC-123" }, idempotencyKey: "idem-other-user",
+      status: "pending", attempts: 0, updatedAt: "2026-12-12T09:00:00Z",
+    }]);
+    const send = jest.fn();
+
+    const result = await synchronizeOfflineQueue("org-a", "user-a", { send });
+
+    expect(queue.claim).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+    expect(result.skipped).toBe(1);
+  });
+
   it("does not let delayed retries consume the send budget", async () => {
     queue.recover.mockResolvedValue(0);
     queue.get.mockResolvedValue([
