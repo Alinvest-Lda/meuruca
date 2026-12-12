@@ -1,3 +1,5 @@
+jest.mock("expo-sqlite", () => ({}));
+
 import {
   getPendingOfflineOperations,
   markOfflineOperationFailed,
