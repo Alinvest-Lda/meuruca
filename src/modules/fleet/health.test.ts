@@ -13,8 +13,13 @@ describe("cross-functional fleet health summary", () => {
   it("joins operational, workforce, maintenance, incident and finance signals", () => {
     const result = buildFleetHealthSummary({
       vehicles: [vehicle], drivers: [driver], activities: [activity],
-      maintenanceOrders: [maintenance], incidents: [incident],
-      financialRecords: [income, expense], asOf: "2026-12-12T08:00:00.000Z",
+      maintenanceOrders: [{ ...maintenance, status: "completed", cost_amount: 450 }], incidents: [incident],
+      financialRecords: [income, expense],
+      fuelRecords: [
+        { id: "f1", total_amount: 800, is_voided: false } as any,
+        { id: "f2", total_amount: 200, is_voided: true } as any,
+      ],
+      asOf: "2026-12-12T08:00:00.000Z",
     });
     expect(result.level).toBe("critical");
     expect(result.vehicles.active).toBe(1);
@@ -23,6 +28,7 @@ describe("cross-functional fleet health summary", () => {
     expect(result.incidents.highOrCritical).toBe(1);
     expect(result.finance).toMatchObject({
       confirmedIncomeMzn: 1200, confirmedExpenseMzn: 0, netMzn: 1200, unsettledPayments: 1,
+      fuelCostMzn: 800, completedMaintenanceCostMzn: 450, directOperatingCostMzn: 1250,
     });
     expect(result.alerts.map(a => a.code)).toEqual(expect.arrayContaining([
       "open_critical_incident", "activity_without_driver", "maintenance_due", "unsettled_payment",
