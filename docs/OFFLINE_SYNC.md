@@ -14,6 +14,7 @@ O módulo `src/storage/offline-queue.ts` mantém a fila SQLite local, separada p
 ## Executor de sincronização
 - Processa um lote limitado (máximo de 50 operações por chamada).
 - Dá prioridade às operações novas (`pending`) antes das tentativas adiadas (`failed`), para que uma fila de falhas em backoff não bloqueie trabalho novo.
+- Operações ignoradas por ainda estarem em backoff ou por perderem uma disputa de aquisição não consomem o limite de envios do lote; o executor continua a procurar trabalho elegível dentro da janela de candidatos.
 - Recupera operações que ficaram em processamento há mais de 10 minutos.
 - Envia organização, tipo de operação, payload e chave idempotente ao adaptador remoto.
 - Usa backoff exponencial: 1, 2, 4, 8, 16, 32 e depois 60 minutos.
@@ -41,5 +42,5 @@ O executor actual não presume endpoint nem RPC ainda não definidos. O transpor
 
 ## Testes
 - `offline-queue.test.ts`: validação de entradas da fila.
-- `offline-sync.test.ts`: backoff, elegibilidade, envio idempotente, falha de transporte e isolamento por organização.
-- Os testes/build do commit mais recente ainda dependem do CI.
+- `offline-sync.test.ts`: backoff, elegibilidade, envio idempotente, falha de transporte, isolamento por organização e prevenção de starvation por retries adiados.
+- O workflow #558 confirmou TypeScript, Jest, build Web e validação SQL/RLS no commit `0b0c07f`. A nova correcção de starvation e o respectivo teste de regressão foram adicionados depois desse workflow e aguardam nova execução do CI.
