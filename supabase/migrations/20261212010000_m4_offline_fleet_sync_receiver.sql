@@ -115,7 +115,7 @@ begin
 
   case p_operation
     when 'vehicle.create' then
-      insert into public.fleet_vehicles(
+      insert into public.fleet_vehicles as inserted(
         organization_id,registration_number,make,model,manufacture_year,
         vehicle_type,ownership_type,notes,created_by
       ) values (
@@ -124,28 +124,28 @@ begin
         nullif(p_payload->>'manufacture_year','')::integer,
         p_payload->>'vehicle_type',coalesce(nullif(p_payload->>'ownership_type',''),'owned'),
         nullif(trim(p_payload->>'notes'),''),v_actor
-      ) returning pg_catalog.to_jsonb(fleet_vehicles.*) into v_result;
+      ) returning pg_catalog.to_jsonb(inserted) into v_result;
 
     when 'driver.create' then
-      insert into public.fleet_drivers(
+      insert into public.fleet_drivers as inserted(
         organization_id,full_name,phone,licence_number,licence_expiry,notes,created_by
       ) values (
         p_organization_id,trim(p_payload->>'full_name'),
         nullif(trim(p_payload->>'phone'),''),nullif(trim(p_payload->>'licence_number'),''),
         nullif(p_payload->>'licence_expiry','')::date,nullif(trim(p_payload->>'notes'),''),v_actor
-      ) returning pg_catalog.to_jsonb(fleet_drivers.*) into v_result;
+      ) returning pg_catalog.to_jsonb(inserted) into v_result;
 
     when 'assignment.create' then
-      insert into public.fleet_vehicle_assignments(
+      insert into public.fleet_vehicle_assignments as inserted(
         organization_id,vehicle_id,driver_id,assignment_type,started_at,created_by
       ) values (
         p_organization_id,(p_payload->>'vehicle_id')::uuid,(p_payload->>'driver_id')::uuid,
         coalesce(nullif(p_payload->>'assignment_type',''),'primary'),
         coalesce(nullif(p_payload->>'started_at','')::timestamptz,v_now),v_actor
-      ) returning pg_catalog.to_jsonb(fleet_vehicle_assignments.*) into v_result;
+      ) returning pg_catalog.to_jsonb(inserted) into v_result;
 
     when 'activity.create' then
-      insert into public.fleet_activities(
+      insert into public.fleet_activities as inserted(
         organization_id,vehicle_id,driver_id,activity_type,status,origin_label,
         destination_label,external_reference,notes,odometer_start,created_by
       ) values (
@@ -154,10 +154,10 @@ begin
         nullif(trim(p_payload->>'origin_label'),''),nullif(trim(p_payload->>'destination_label'),''),
         nullif(trim(p_payload->>'external_reference'),''),nullif(trim(p_payload->>'notes'),''),
         nullif(p_payload->>'odometer_start','')::numeric,v_actor
-      ) returning pg_catalog.to_jsonb(fleet_activities.*) into v_result;
+      ) returning pg_catalog.to_jsonb(inserted) into v_result;
 
     when 'maintenance.create' then
-      insert into public.fleet_maintenance_orders(
+      insert into public.fleet_maintenance_orders as inserted(
         organization_id,vehicle_id,order_type,title,description,supplier_name,
         odometer_reading,scheduled_date,cost_amount,next_service_odometer,next_service_date,created_by
       ) values (
@@ -168,10 +168,10 @@ begin
         coalesce(nullif(p_payload->>'cost_amount','')::numeric,0),
         nullif(p_payload->>'next_service_odometer','')::numeric,
         nullif(p_payload->>'next_service_date','')::date,v_actor
-      ) returning pg_catalog.to_jsonb(fleet_maintenance_orders.*) into v_result;
+      ) returning pg_catalog.to_jsonb(inserted) into v_result;
 
     when 'fuel.create' then
-      insert into public.fleet_fuel_records(
+      insert into public.fleet_fuel_records as inserted(
         organization_id,vehicle_id,driver_id,filled_at,odometer_reading,fuel_type,
         litres,unit_price,station_name,is_full_tank,receipt_reference,notes,created_by
       ) values (
@@ -183,10 +183,10 @@ begin
         (p_payload->>'litres')::numeric,(p_payload->>'unit_price')::numeric,
         nullif(trim(p_payload->>'station_name'),''),coalesce((p_payload->>'is_full_tank')::boolean,false),
         nullif(trim(p_payload->>'receipt_reference'),''),nullif(trim(p_payload->>'notes'),''),v_actor
-      ) returning pg_catalog.to_jsonb(fleet_fuel_records.*) into v_result;
+      ) returning pg_catalog.to_jsonb(inserted) into v_result;
 
     when 'incident.create' then
-      insert into public.fleet_incidents(
+      insert into public.fleet_incidents as inserted(
         organization_id,vehicle_id,driver_id,incident_type,severity,occurred_at,
         location_label,description,people_involved,evidence_reference,reported_by
       ) values (
@@ -196,7 +196,7 @@ begin
         (p_payload->>'occurred_at')::timestamptz,
         nullif(trim(p_payload->>'location_label'),''),trim(p_payload->>'description'),
         nullif(trim(p_payload->>'people_involved'),''),nullif(trim(p_payload->>'evidence_reference'),''),v_actor
-      ) returning pg_catalog.to_jsonb(fleet_incidents.*) into v_result;
+      ) returning pg_catalog.to_jsonb(inserted) into v_result;
   end case;
 
   update public.fleet_sync_receipts
