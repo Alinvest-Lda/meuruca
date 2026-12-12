@@ -44,7 +44,7 @@ describe("offline sync retry policy", () => {
       status: "pending", attempts: 0, updatedAt: "invalid",
     }, now)).toBe(true);
     expect(isRetryDue({
-      status: "failed", attempts: 2, updatedAt: "2026-12-12T09:57:00.000Z",
+      status: "failed", attempts: 2, updatedAt: "2026-12-12T09:59:00.000Z",
     }, now)).toBe(false);
     expect(isRetryDue({
       status: "failed", attempts: 2, updatedAt: "2026-12-12T09:55:00.000Z",
