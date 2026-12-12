@@ -92,21 +92,21 @@ describe("synchronizeOfflineQueue", () => {
     queue.fail.mockResolvedValue(true);
     const send = jest.fn().mockRejectedValue(new Error("Sem ligação"));
 
-    const result = await synchronizeOfflineQueue("org-a", { send });
+    const result = await synchronizeOfflineQueue("org-a", "user-a", { send });
 
     expect(queue.fail).toHaveBeenCalledWith(8, "org-a", "user-a", "Sem ligação");
     expect(queue.synced).not.toHaveBeenCalled();
     expect(result.failed).toBe(1);
   });
 
-  it("does not process work owned by another organization", async () => {
+  it("queries only work owned by the active account within the organization", async () => {
     queue.recover.mockResolvedValue(0);
     queue.get.mockResolvedValue([]);
     const send = jest.fn();
 
     const result = await synchronizeOfflineQueue("org-a", { send });
 
-    expect(queue.get).toHaveBeenCalledWith("org-a", 80);
+    expect(queue.get).toHaveBeenCalledWith("org-a", "user-a", 80);
     expect(send).not.toHaveBeenCalled();
     expect(result.synced).toBe(0);
   });
