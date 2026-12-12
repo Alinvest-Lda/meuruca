@@ -13,6 +13,7 @@ O módulo `src/storage/offline-queue.ts` mantém a fila SQLite local, separada p
 
 ## Executor de sincronização
 - Processa um lote limitado (máximo de 50 operações por chamada).
+- Dá prioridade às operações novas (`pending`) antes das tentativas adiadas (`failed`), para que uma fila de falhas em backoff não bloqueie trabalho novo.
 - Recupera operações que ficaram em processamento há mais de 10 minutos.
 - Envia organização, tipo de operação, payload e chave idempotente ao adaptador remoto.
 - Usa backoff exponencial: 1, 2, 4, 8, 16, 32 e depois 60 minutos.
