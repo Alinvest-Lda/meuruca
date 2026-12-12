@@ -41,8 +41,15 @@ export function buildFleetHealthSummary(input: {
   const asOf = input.asOf ?? new Date().toISOString();
   const now = Date.parse(asOf);
   if (!Number.isFinite(now)) throw new Error("A data de referência do estado da frota é inválida.");
-  const today = asOf.slice(0, 10);
-  const soon = new Date(now + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const maputoDateKey = (value: number) => {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Africa/Maputo", year: "numeric", month: "2-digit", day: "2-digit",
+    }).formatToParts(new Date(value));
+    const part = (type: string) => parts.find(item => item.type === type)?.value ?? "";
+    return `${part("year")}-${part("month")}-${part("day")}`;
+  };
+  const today = maputoDateKey(now);
+  const soon = maputoDateKey(now + 30 * 24 * 60 * 60 * 1000);
   const alerts: FleetHealthAlert[] = [];
 
   const maintenanceOpen = input.maintenanceOrders.filter(o => o.status === "planned" || o.status === "in_progress");
