@@ -235,6 +235,22 @@ export default function FleetScreen() {
     return () => { active = false; };
   }, [organizationId, reload]);
 
+  useEffect(() => {
+    if (!supabase || !organizationId) return;
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      const nextUserId = session?.user?.id || "";
+      setUserId(nextUserId);
+      if (nextUserId) {
+        void getOfflineQueueCounts(organizationId, nextUserId)
+          .then(setQueueCounts)
+          .catch(() => setQueueCounts({ pending: 0, processing: 0, synced: 0, failed: 0, unassigned: 0 }));
+      } else {
+        setQueueCounts({ pending: 0, processing: 0, synced: 0, failed: 0, unassigned: 0 });
+      }
+    });
+    return () => subscription.unsubscribe();
+  }, [organizationId]);
+
   const saveIncident = () => runSave(async () => {
     if (!supabase || !organizationId || !userId || !incidentVehicleId) throw new Error("Seleccione a viatura e confirme a sessão.");
     const result = await saveFleetCreate(supabase, {
@@ -286,7 +302,10 @@ export default function FleetScreen() {
   };
 
   const synchronizePendingOperations = () => runSave(async () => {
-    if (!supabase || !organizationId) throw new Error("A sessão ou organização não está disponível.");
+    if (!supabase || !organizationId || !userId) throw new Error("A sessão ou organização não está disponível.");
+    const { data: authData, error: authError } = await supabase.auth.getUser();
+    if (authError) throw authError;
+    if (!authData.user || authData.user.id !== userId) throw new Error("A sessão mudou. Actualize a página antes de sincronizar.");
     const result = await synchronizeOfflineQueue(organizationId, userId, createSupabaseOfflineSyncTransport(supabase));
     return `Sincronização concluída: ${result.synced} enviadas, ${result.failed} com falha, ${result.skipped} adiadas.`;
   }, "Sincronização concluída.");
