@@ -7,6 +7,7 @@ O módulo `src/storage/offline-queue.ts` fornece uma fila SQLite local, separada
 - Reutilizar uma chave com outra organização, tipo de operação ou payload é rejeitado; não devolve silenciosamente o comando anteriormente guardado.
 - Operações ficam associadas à organização e ao tipo de comando.
 - Estados: pending, processing, synced e failed.
+- A aquisição, confirmação, registo de falha e recuperação de operações abandonadas exigem o ID da organização e incluem-no na condição SQL; uma sessão de outra organização não pode alterar o estado de uma operação alheia.
 - A aquisição de uma operação usa um UPDATE condicional e devolve sucesso apenas quando uma única linha muda para processing; sincronizadores concorrentes não devem assumir que ambos adquiriram a mesma operação.
 - A transição para synced ou failed também confirma que a operação estava em processing.
 - Tentativas e último erro ficam registados para diagnóstico.
