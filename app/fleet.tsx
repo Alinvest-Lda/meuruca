@@ -22,6 +22,9 @@ import type {
   FleetMaintenanceOrder, FleetFuelRecord, FleetFuelType, FleetIncident,
   FleetIncidentType, FleetIncidentSeverity, FleetVehicleStatus, FleetDriverStatus, FleetEntityHistory, FleetDailyClosure, FleetDailyClosureEvent,
 } from "@/modules/fleet/types";
+import { getOfflineQueueCounts, synchronizeOfflineQueue } from "@/storage/offline-queue";
+import { createSupabaseOfflineSyncTransport } from "@/storage/supabase-offline-transport";
+import { saveFleetCreate } from "@/storage/fleet-offline-create";
 
 type Tab = "vehicles" | "drivers" | "activities" | "maintenance" | "incidents" | "finance" | "daily";
 
@@ -91,6 +94,7 @@ export default function FleetScreen() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
+  const [queueCounts, setQueueCounts] = useState({ pending: 0, processing: 0, synced: 0, failed: 0 });
   const [showAssignmentHistory, setShowAssignmentHistory] = useState(false);
 
   const [registration, setRegistration] = useState("");
@@ -230,14 +234,18 @@ export default function FleetScreen() {
 
   const saveIncident = () => runSave(async () => {
     if (!supabase || !organizationId || !userId || !incidentVehicleId) throw new Error("Seleccione a viatura e confirme a sessão.");
-    await createFleetIncident(supabase, {
-      organizationId, vehicleId: incidentVehicleId, driverId: incidentDriverId || null,
-      incidentType, severity: incidentSeverity,
-      occurredAt: new Date(incidentOccurredAt).toISOString(), locationLabel: incidentLocation,
-      description: incidentDescription, peopleInvolved: incidentPeople,
-      evidenceReference: incidentEvidence, reportedBy: userId,
+    const result = await saveFleetCreate(supabase, {
+      organizationId, operation: "incident.create",
+      payload: {
+        vehicle_id: incidentVehicleId, driver_id: incidentDriverId || null,
+        incident_type: incidentType, severity: incidentSeverity,
+        occurred_at: new Date(incidentOccurredAt).toISOString(), location_label: incidentLocation.trim() || null,
+        description: incidentDescription.trim(), people_involved: incidentPeople.trim() || null,
+        evidence_reference: incidentEvidence.trim() || null,
+      },
     });
     setIncidentDescription(""); setIncidentPeople(""); setIncidentEvidence("");
+    return result.status === "queued" ? "Ocorrência guardada neste dispositivo. Pendente de sincronização." : undefined;
   }, "Ocorrência registada com sucesso.");
 
   const changeIncidentStatus = (incidentId: string, status: "investigating" | "resolved" | "closed") => runSave(async () => {
@@ -254,13 +262,14 @@ export default function FleetScreen() {
     return summarizeVehicleFinancials(financial, from, to);
   }, [financial, reportMonth]);
 
-  const runSave = async (action: () => Promise<void>, successMessage: string) => {
+  const runSave = async (action: () => Promise<string | void>, successMessage: string) => {
     setSaving(true);
     setMessage("");
     try {
-      await action();
+      const actionMessage = await action();
       await reload();
-      setMessage(successMessage);
+      if (organizationId) setQueueCounts(await getOfflineQueueCounts(organizationId));
+      setMessage(typeof actionMessage === "string" ? actionMessage : successMessage);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Não foi possível guardar os dados.");
     } finally {
@@ -268,25 +277,33 @@ export default function FleetScreen() {
     }
   };
 
+  const synchronizePendingOperations = () => runSave(async () => {
+    if (!supabase || !organizationId) throw new Error("A sessão ou organização não está disponível.");
+    const result = await synchronizeOfflineQueue(organizationId, createSupabaseOfflineSyncTransport(supabase));
+    return `Sincronização concluída: ${result.synced} enviadas, ${result.failed} com falha, ${result.skipped} adiadas.`;
+  }, "Sincronização concluída.");
+
   const saveVehicle = () => runSave(async () => {
     if (!supabase || !organizationId || !userId) throw new Error("A sessão ou organização não está disponível.");
-    const created = await createFleetVehicle(supabase, {
-      organizationId, registrationNumber: registration, make, model,
-      manufactureYear: year.trim() ? Number(year) : null,
-      vehicleType, ownershipType: ownership, createdBy: userId,
+    const result = await saveFleetCreate(supabase, {
+      organizationId, operation: "vehicle.create",
+      payload: {
+        registration_number: registration.trim(), make: make.trim() || null, model: model.trim() || null,
+        manufacture_year: year.trim() ? Number(year) : null, vehicle_type: vehicleType, ownership_type: ownership,
+      },
     });
-    setSelectedVehicleId(created.id);
     setRegistration(""); setMake(""); setModel(""); setYear("");
+    return result.status === "queued" ? "Viatura guardada neste dispositivo. Pendente de sincronização." : undefined;
   }, "Viatura registada com sucesso.");
 
   const saveDriver = () => runSave(async () => {
     if (!supabase || !organizationId || !userId) throw new Error("A sessão ou organização não está disponível.");
-    const created = await createFleetDriver(supabase, {
-      organizationId, fullName: driverName, phone: driverPhone,
-      licenceNumber, createdBy: userId,
+    const result = await saveFleetCreate(supabase, {
+      organizationId, operation: "driver.create",
+      payload: { full_name: driverName.trim(), phone: driverPhone.trim() || null, licence_number: licenceNumber.trim() || null },
     });
-    setSelectedDriverId(created.id);
     setDriverName(""); setDriverPhone(""); setLicenceNumber("");
+    return result.status === "queued" ? "Motorista guardado neste dispositivo. Pendente de sincronização." : undefined;
   }, "Motorista registado com sucesso.");
 
   const selectVehicleForEdit = (vehicle: FleetVehicle) => {
@@ -332,29 +349,31 @@ export default function FleetScreen() {
     if (!supabase || !organizationId || !userId || !selectedVehicleId || !selectedDriverId) {
       throw new Error("Seleccione uma viatura e um motorista.");
     }
-    await createFleetAssignment(supabase, {
-      organizationId, vehicleId: selectedVehicleId, driverId: selectedDriverId, createdBy: userId,
+    const result = await saveFleetCreate(supabase, {
+      organizationId, operation: "assignment.create",
+      payload: { vehicle_id: selectedVehicleId, driver_id: selectedDriverId, assignment_type: "primary" },
     });
+    return result.status === "queued" ? "Afectação guardada neste dispositivo. Pendente de sincronização." : undefined;
   }, "Afectação registada. A viatura e o motorista ficam associados.");
 
   const saveActivity = () => runSave(async () => {
     if (!supabase || !organizationId || !userId || !selectedVehicleId) {
       throw new Error("Seleccione a viatura da actividade.");
     }
-    await createFleetActivity(supabase, {
-      organizationId, vehicleId: selectedVehicleId,
-      driverId: selectedDriverId || null,
-      activityType, status: activityStatus,
-      startedAt: activityStatus === "in_progress" ? new Date().toISOString() : null,
-      originLabel: activityOrigin,
-      destinationLabel: activityDestination,
-      externalReference: activityReference,
-      notes: activityNotes,
-      odometerStart: odometerStart.trim() ? Number(odometerStart) : null,
-      createdBy: userId,
+    const result = await saveFleetCreate(supabase, {
+      organizationId, operation: "activity.create",
+      payload: {
+        vehicle_id: selectedVehicleId, driver_id: selectedDriverId || null,
+        activity_type: activityType, status: activityStatus,
+        started_at: activityStatus === "in_progress" ? new Date().toISOString() : null,
+        origin_label: activityOrigin.trim() || null, destination_label: activityDestination.trim() || null,
+        external_reference: activityReference.trim() || null, notes: activityNotes.trim() || null,
+        odometer_start: odometerStart.trim() ? Number(odometerStart) : null,
+      },
     });
     setActivityOrigin(""); setActivityDestination(""); setActivityReference("");
     setActivityNotes(""); setOdometerStart("");
+    return result.status === "queued" ? "Actividade guardada neste dispositivo. Pendente de sincronização." : undefined;
   }, activityStatus === "planned" ? "Actividade planeada com sucesso." : "Actividade iniciada com sucesso.");
 
   const startPlannedActivity = (activityId: string) => runSave(async () => {
@@ -373,16 +392,20 @@ export default function FleetScreen() {
   const saveMaintenanceOrder = () => runSave(async () => {
     if (!supabase || !organizationId || !userId) throw new Error("A sessão ou organização não está disponível.");
     if (!maintenanceVehicleId) throw new Error("Seleccione a viatura para a manutenção.");
-    await createFleetMaintenanceOrder(supabase, {
-      organizationId, vehicleId: maintenanceVehicleId, orderType: maintenanceType,
-      title: maintenanceTitle, description: maintenanceDescription, supplierName: maintenanceSupplier,
-      odometerReading: maintenanceOdometer.trim() ? Number(maintenanceOdometer.replace(",", ".")) : null,
-      costAmount: maintenanceCost.trim() ? Number(maintenanceCost.replace(",", ".")) : 0,
-      nextServiceOdometer: maintenanceNextOdometer.trim() ? Number(maintenanceNextOdometer.replace(",", ".")) : null,
-      nextServiceDate: maintenanceNextDate || null, createdBy: userId,
+    const result = await saveFleetCreate(supabase, {
+      organizationId, operation: "maintenance.create",
+      payload: {
+        vehicle_id: maintenanceVehicleId, order_type: maintenanceType, title: maintenanceTitle.trim(),
+        description: maintenanceDescription.trim() || null, supplier_name: maintenanceSupplier.trim() || null,
+        odometer_reading: maintenanceOdometer.trim() ? Number(maintenanceOdometer.replace(",", ".")) : null,
+        cost_amount: maintenanceCost.trim() ? Number(maintenanceCost.replace(",", ".")) : 0,
+        next_service_odometer: maintenanceNextOdometer.trim() ? Number(maintenanceNextOdometer.replace(",", ".")) : null,
+        next_service_date: maintenanceNextDate || null,
+      },
     });
     setMaintenanceTitle(""); setMaintenanceDescription(""); setMaintenanceSupplier("");
     setMaintenanceOdometer(""); setMaintenanceCost(""); setMaintenanceNextOdometer(""); setMaintenanceNextDate("");
+    return result.status === "queued" ? "Manutenção guardada neste dispositivo. Pendente de sincronização." : undefined;
   }, "Ordem de manutenção registada.");
 
   const changeMaintenanceStatus = (orderId: string, status: FleetMaintenanceOrder["status"]) => runSave(async () => {
@@ -393,15 +416,18 @@ export default function FleetScreen() {
   const saveFuelRecord = () => runSave(async () => {
     if (!supabase || !organizationId || !userId) throw new Error("A sessão ou organização não está disponível.");
     if (!fuelVehicleId) throw new Error("Seleccione a viatura abastecida.");
-    await createFleetFuelRecord(supabase, {
-      organizationId, vehicleId: fuelVehicleId, driverId: fuelDriverId || null,
-      odometerReading: Number(fuelOdometer.replace(",", ".")), fuelType,
-      litres: Number(fuelLitres.replace(",", ".")), unitPrice: Number(fuelUnitPrice.replace(",", ".")),
-      stationName: fuelStation, receiptReference: fuelReceipt, isFullTank: fuelFullTank,
-      createdBy: userId,
+    const result = await saveFleetCreate(supabase, {
+      organizationId, operation: "fuel.create",
+      payload: {
+        vehicle_id: fuelVehicleId, driver_id: fuelDriverId || null,
+        odometer_reading: Number(fuelOdometer.replace(",", ".")), fuel_type: fuelType,
+        litres: Number(fuelLitres.replace(",", ".")), unit_price: Number(fuelUnitPrice.replace(",", ".")),
+        station_name: fuelStation.trim() || null, receipt_reference: fuelReceipt.trim() || null, is_full_tank: fuelFullTank,
+      },
     });
     setFuelOdometer(""); setFuelLitres(""); setFuelUnitPrice(""); setFuelStation(""); setFuelReceipt("");
     setFuelFullTank(false);
+    return result.status === "queued" ? "Abastecimento guardado neste dispositivo. Pendente de sincronização." : undefined;
   }, "Abastecimento registado. O total foi calculado e o odómetro validado pelo servidor.");
 
   const correctFuelRecord = (record: FleetFuelRecord, isVoided = false) => runSave(async () => {
@@ -586,6 +612,15 @@ export default function FleetScreen() {
       </View>
 
       {message ? <Text accessibilityRole="alert" style={s.message}>{message}</Text> : null}
+      {(queueCounts.pending + queueCounts.failed + queueCounts.processing) > 0 ? (
+        <View style={s.item}>
+          <Text style={s.itemTitle}>Sincronização pendente</Text>
+          <Text style={s.itemMeta}>{queueCounts.pending} por enviar · {queueCounts.failed} com falha · {queueCounts.processing} em processamento</Text>
+          <Pressable style={s.primary} onPress={synchronizePendingOperations} disabled={saving}>
+            <Text style={s.primaryText}>Sincronizar agora</Text>
+          </Pressable>
+        </View>
+      ) : null}
 
       <View style={s.panel}>
         {tab === "vehicles" ? <>
