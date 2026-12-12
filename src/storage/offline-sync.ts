@@ -76,6 +76,11 @@ export async function synchronizeOfflineQueue(
   };
 
   for (const operation of candidates) {
+    // Defense in depth: never trust a candidate whose stored owner differs.
+    if (operation.actorId !== actorId || operation.organizationId !== organizationId) {
+      result.skipped += 1;
+      continue;
+    }
     // Skipped work (backoff or a lost claim race) must not consume the send budget;
     // otherwise a prefix of delayed retries can starve eligible work later in the batch.
     if (result.synced + result.failed >= batchSize) break;
