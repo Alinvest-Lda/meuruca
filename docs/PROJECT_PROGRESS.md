@@ -28,7 +28,7 @@ Implementado no ramo:
 - Autenticação alternativa por telefone/OTP no cliente e sincronização do telefone no perfil.
 - Painel de saúde da frota, alertas operacionais e indicadores de custos directos.
 
-A cadeia completa de migrations e os testes SQL/RLS disponíveis foram executados com sucesso em base Supabase descartável no workflow #537. Permanecem: teste real de SMS, validação em dispositivos Android, anexos binários e Storage, calendário operacional mais completo, relatórios exportáveis e validação funcional ponta a ponta.
+A cadeia completa de migrations e os testes SQL/RLS disponíveis foram executados com sucesso em base Supabase descartável no workflow #558 (commit `0b0c07f`). O mesmo workflow confirmou TypeScript, Jest e build Web. Permanecem: teste real de SMS, validação em dispositivos Android, anexos binários e Storage, calendário operacional mais completo, relatórios exportáveis e validação funcional ponta a ponta.
 
 ## M3 — 22%
 
@@ -38,13 +38,13 @@ Faltam a experiência financeira completa na app, contratos/reservas/comprovativ
 
 ## M4 — 15%
 
-Existe fila SQLite local com idempotência, isolamento por organização, aquisição condicional, transições de estado, recuperação de operações abandonadas e contagem por estado. Foram acrescentadas validações de identificadores, limites de leitura, intervalos de recuperação e motivos de falha, com testes unitários novos ainda à espera de CI.
+Existe fila SQLite local com idempotência, isolamento por organização, aquisição condicional, transições de estado, recuperação de operações abandonadas e contagem por estado. Foram acrescentadas validações de identificadores, limites de leitura, intervalos de recuperação e motivos de falha. O executor tem backoff exponencial, limite de tentativas e prioridade a novos registos; foi agora corrigido um caso em que retries ainda em backoff podiam consumir o limite do lote e atrasar operações elegíveis. O teste de regressão desta última correcção aguarda CI.
 
 Ainda faltam sincronizador de rede completo, backoff e política de tentativas, resolução de conflitos, anexos/documentos, notificações/automação, monitorização operacional e relatórios avançados.
 
 ## M1 — 52% (fecho integrado)
 
-A fundação de identidade, organizações, memberships, RLS, ledger, pagamentos e subscrições está implementada. O workflow #537 confirmou:
+A fundação de identidade, organizações, memberships, RLS, ledger, pagamentos e subscrições está implementada. O workflow #558 (commit `0b0c07f`) confirmou:
 - instalação de dependências;
 - TypeScript;
 - testes Jest;
@@ -61,14 +61,16 @@ Continuam pendentes teste real de OTP SMS, validação em Android, revisão fina
 - `4c6e25a`: teste de regressão para fronteira de data local de Maputo.
 - `f1ac5c0`: transições da fila offline protegidas por organização.
 - `c54473e`: documentação das transições da fila offline por organização.
-- Workflow #537, commit `c54473e`: TypeScript, Jest, build Web, migrations completas e testes SQL/smoke/security concluídos com sucesso.
+- Workflow #558, commit `0b0c07f`: TypeScript, Jest, build Web, migrations completas e testes SQL/smoke/security concluídos com sucesso.
 - `f182f9b`: validação de entradas da fila offline — IDs, limites, intervalos e motivos de falha.
-- `16a5c9c`: testes unitários para entradas inválidas da fila offline. Os workflows #540 e #541 foram cancelados automaticamente quando commits posteriores actualizaram a branch; o workflow #544, associado ao commit documental mais recente, está pendente. O workflow #537 no commit anterior concluiu todos os controlos com sucesso.
+- `16a5c9c`: testes unitários para entradas inválidas da fila offline.
+- `0dba1c1` e `0b0c07f`: prioridade de operações novas e documentação da regra de escalonamento.
+- `4ce5683` e `707cdeb`: correcção e teste de regressão para evitar starvation de operações elegíveis por retries ainda em backoff. Esta última alteração aguarda execução do CI.
 - O ramo permanece em `feature/M2-operations`; PR #3 continua Draft. A `main` não foi alterada e não foi efectuado deploy.
 
 ## Bloqueios prioritários
 
-1. Confirmar CI verde no commit com os novos testes da fila offline.
+1. Confirmar CI verde no commit `707cdeb`, incluindo o teste de regressão de starvation.
 2. Completar sincronizador de rede, retries/backoff, resolução de conflitos e anexos.
 3. Fechar relatórios e validações funcionais de M2.
 4. Completar os fluxos de contratos, comprovativos e gestão financeira de M3.
