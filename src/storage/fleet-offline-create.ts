@@ -40,7 +40,7 @@ export async function saveFleetCreate(
   }
   const idempotencyKey = newIdempotencyKey();
   try {
-    await createSupabaseOfflineSyncTransport(client).send({
+    await createSupabaseOfflineSyncTransport(client, input.actorId).send({
       organizationId: input.organizationId,
       operation: input.operation,
       payload: input.payload,
