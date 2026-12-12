@@ -16,6 +16,7 @@ import {
   listFleetDailyClosures, listFleetDailyClosureEvents, closeFleetDailyClosure, reopenFleetDailyClosure,
 } from "@/modules/fleet/repository";
 import { analyzeFleetOperationalDiscrepancies, calculateFuelEfficiency, getMaputoMonthRange, isValidFleetDateKey, summarizeDriverFinancials, summarizeVehicleFinancials } from "@/modules/fleet/domain";
+import { buildFleetHealthSummary } from "@/modules/fleet/health";
 import type {
   FleetActivity, FleetActivityType, FleetDriver, FleetPurposeCode, FleetVehicle, FleetVehicleAssignment, FleetVehicleType,
   FleetMaintenanceOrder, FleetFuelRecord, FleetFuelType, FleetIncident,
@@ -532,6 +533,11 @@ export default function FleetScreen() {
     activities, fuelRecords: fuelRecords.filter((item) => !item.is_voided), maintenanceOrders, financialRecords: financial,
   }), [activities, fuelRecords, maintenanceOrders, financial]);
 
+  const fleetHealth = useMemo(() => buildFleetHealthSummary({
+    vehicles, drivers, activities, maintenanceOrders, incidents, financialRecords: financial,
+    fuelRecords: fuelRecords.filter((item) => !item.is_voided),
+  }), [vehicles, drivers, activities, maintenanceOrders, incidents, financial, fuelRecords]);
+
   const selectedVehicle = vehicles.find((item) => item.id === selectedVehicleId);
   const selectedDriver = drivers.find((item) => item.id === selectedDriverId);
 
@@ -543,6 +549,30 @@ export default function FleetScreen() {
       <Text style={s.brand}>MEURUCA · FROTA</Text>
       <Text style={s.title}>Gestão da operação</Text>
       <Text style={s.body}>Registe viaturas, motoristas e actividades. Os dados ficam associados à organização seleccionada.</Text>
+
+      <View style={s.panel}>
+        <Text style={s.sectionTitle}>Visão integrada da frota</Text>
+        <Text style={s.itemMeta}>Estado geral: {fleetHealth.level === "critical" ? "Requer intervenção" : fleetHealth.level === "attention" ? "Atenção necessária" : "Sem alertas identificados"}</Text>
+        <View style={s.row}>
+          <View style={s.half}><Text style={s.itemTitle}>{fleetHealth.vehicles.active}/{fleetHealth.vehicles.total}</Text><Text style={s.itemMeta}>Viaturas activas</Text></View>
+          <View style={s.half}><Text style={s.itemTitle}>{fleetHealth.drivers.active}/{fleetHealth.drivers.total}</Text><Text style={s.itemMeta}>Motoristas activos</Text></View>
+        </View>
+        <View style={s.row}>
+          <View style={s.half}><Text style={s.itemTitle}>{fleetHealth.activities.inProgress}</Text><Text style={s.itemMeta}>Actividades em curso</Text></View>
+          <View style={s.half}><Text style={s.itemTitle}>{fleetHealth.maintenance.overdue + fleetHealth.maintenance.dueSoon}</Text><Text style={s.itemMeta}>Manutenções vencidas/a vencer</Text></View>
+        </View>
+        <View style={s.row}>
+          <View style={s.half}><Text style={s.itemTitle}>{fleetHealth.incidents.open}</Text><Text style={s.itemMeta}>Ocorrências abertas</Text></View>
+          <View style={s.half}><Text style={s.itemTitle}>{money.format(fleetHealth.finance.netMzn)}</Text><Text style={s.itemMeta}>Resultado financeiro do período</Text></View>
+        </View>
+        {fleetHealth.alerts.length ? <>
+          <Text style={s.fieldLabel}>Prioridades operacionais ({fleetHealth.alerts.length})</Text>
+          {fleetHealth.alerts.slice(0, 5).map((alert) => <View key={alert.code + alert.entityId} style={s.item}>
+            <Text style={s.itemTitle}>{alert.level === "critical" ? "Prioridade crítica" : "Atenção"} · {alert.message}</Text>
+          </View>)}
+          {fleetHealth.alerts.length > 5 ? <Text style={s.itemMeta}>Mais {fleetHealth.alerts.length - 5} alertas disponíveis nos respectivos módulos.</Text> : null}
+        </> : <Text style={s.empty}>Não foram identificados alertas nos dados carregados.</Text>}
+      </View>
 
       <View style={s.tabs}>
         {([
