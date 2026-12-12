@@ -3,7 +3,8 @@ begin;
 insert into auth.users(id,aud,role,email,raw_app_meta_data,raw_user_meta_data,created_at,updated_at)
 values
  ('a1100000-0000-4000-8000-000000000001','authenticated','authenticated','sync-owner@meuruca.invalid','{"provider":"email","providers":["email"]}'::jsonb,'{"full_name":"Sync Owner"}'::jsonb,now(),now()),
- ('a1100000-0000-4000-8000-000000000002','authenticated','authenticated','sync-outsider@meuruca.invalid','{"provider":"email","providers":["email"]}'::jsonb,'{"full_name":"Sync Outsider"}'::jsonb,now(),now());
+ ('a1100000-0000-4000-8000-000000000002','authenticated','authenticated','sync-manager@meuruca.invalid','{"provider":"email","providers":["email"]}'::jsonb,'{"full_name":"Sync Manager"}'::jsonb,now(),now()),
+ ('a1100000-0000-4000-8000-000000000003','authenticated','authenticated','sync-outsider@meuruca.invalid','{"provider":"email","providers":["email"]}'::jsonb,'{"full_name":"Sync Outsider"}'::jsonb,now(),now());
 insert into public.organizations(id,name,owner_user_id)
 values
  ('a1100000-0000-4000-8000-000000000010','Offline Sync Test','a1100000-0000-4000-8000-000000000001'),
@@ -32,7 +33,7 @@ declare
  v_rejected boolean := false;
 begin
  v_first := public.sync_fleet_operation(
-  'a1100000-0000-4000-8000-000000000010','vehicle.create',
+  'a1100000-0000-4000-8000-000000000010','a1100000-0000-4000-8000-000000000001','vehicle.create',
   '{"registration_number":"SYNC-001","vehicle_type":"car","ownership_type":"owned"}'::jsonb,
   'sync-key-0001'
  );
@@ -63,6 +64,7 @@ begin
  if not v_rejected then raise exception 'Another organization member read a different actor receipt'; end if;
  perform set_config('request.jwt.claim.sub','a1100000-0000-4000-8000-000000000001',true);
 
+ v_rejected := false;
  begin
   perform public.sync_fleet_operation(
    'a1100000-0000-4000-8000-000000000010','vehicle.create',
@@ -76,7 +78,7 @@ begin
  v_rejected := false;
  begin
   perform public.sync_fleet_operation(
-   'a1100000-0000-4000-8000-000000000010','fleet.delete',
+   'a1100000-0000-4000-8000-000000000010','a1100000-0000-4000-8000-000000000001','fleet.delete',
    '{}'::jsonb,'sync-key-0002'
   );
  exception when others then v_rejected := true;
@@ -97,7 +99,7 @@ begin
  v_rejected := false;
  begin
   perform public.sync_fleet_operation(
-   'a1100000-0000-4000-8000-000000000010','fuel.create',
+   'a1100000-0000-4000-8000-000000000010','a1100000-0000-4000-8000-000000000001','fuel.create',
    '{"vehicle_id":"a1100000-0000-4000-8000-000000000031","odometer_reading":100,"fuel_type":"diesel","litres":20,"unit_price":90}'::jsonb,
    'sync-key-cross-org'
   );
@@ -108,7 +110,7 @@ end $sync$;
 
 reset role;
 set local role authenticated;
-select set_config('request.jwt.claim.sub','a1100000-0000-4000-8000-000000000002',true);
+select set_config('request.jwt.claim.sub','a1100000-0000-4000-8000-000000000003',true);
 select set_config('request.jwt.claim.role','authenticated',true);
 do $outsider$
 declare v_rejected boolean := false;
