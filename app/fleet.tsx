@@ -6,12 +6,11 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { supabase } from "@/lib/supabase";
 import {
   closeFleetAssignment, completeFleetActivity, createFleetFinancialAttribution,
-  createFleetActivity, createFleetAssignment, createFleetDriver, createFleetVehicle,
   listFleetActivities, listFleetAssignments, listFleetDrivers,
   listFleetFinancialAttributions, listFleetVehicles, startFleetActivity, cancelFleetActivity,
-  createFleetMaintenanceOrder, listFleetMaintenanceOrders, updateFleetMaintenanceStatus,
-  createFleetFuelRecord, correctFleetFuelRecord, listFleetFuelRecords,
-  createFleetIncident, listFleetIncidents, updateFleetIncidentStatus,
+  listFleetMaintenanceOrders, updateFleetMaintenanceStatus,
+  correctFleetFuelRecord, listFleetFuelRecords,
+  listFleetIncidents, updateFleetIncidentStatus,
   updateFleetVehicle, updateFleetDriver, listFleetEntityHistory,
   listFleetDailyClosures, listFleetDailyClosureEvents, closeFleetDailyClosure, reopenFleetDailyClosure,
 } from "@/modules/fleet/repository";
@@ -220,7 +219,10 @@ export default function FleetScreen() {
         const { data, error } = await supabase.auth.getUser();
         if (error) throw error;
         if (!data.user) throw new Error("A sessão expirou. Inicie sessão novamente.");
-        if (active) setUserId(data.user.id);
+        if (active) {
+          setUserId(data.user.id);
+          setQueueCounts(await getOfflineQueueCounts(organizationId));
+        }
         await reload();
       } catch (error) {
         if (active) setMessage(error instanceof Error ? error.message : "Não foi possível carregar a frota.");
@@ -267,9 +269,14 @@ export default function FleetScreen() {
     setMessage("");
     try {
       const actionMessage = await action();
-      await reload();
+      let refreshWarning = "";
+      try {
+        await reload();
+      } catch {
+        refreshWarning = " O registo foi processado, mas a lista remota não pôde ser actualizada agora.";
+      }
       if (organizationId) setQueueCounts(await getOfflineQueueCounts(organizationId));
-      setMessage(typeof actionMessage === "string" ? actionMessage : successMessage);
+      setMessage((typeof actionMessage === "string" ? actionMessage : successMessage) + refreshWarning);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Não foi possível guardar os dados.");
     } finally {
