@@ -25,8 +25,10 @@ O módulo `src/storage/offline-queue.ts` mantém a fila SQLite local, separada p
 - Não processa operações de outra organização nem de outro utilizador.
 - Devolve contagens de sincronizadas, falhadas, ignoradas e tentativas esgotadas.
 
-## Contrato obrigatório do transporte remoto
-O adaptador fornecido pela aplicação deve:
+## Transporte remoto implementado
+`src/storage/supabase-offline-transport.ts` envia os comandos para a RPC `sync_fleet_operation`. A migração `20261212010000_m4_offline_fleet_sync_receiver.sql` valida sessão, membership, permissões, subscrição, formato e allowlist de operações; a chave idempotente é persistida no servidor. Os sete formulários de criação da frota usam o mesmo fluxo: envio remoto e, apenas perante erro transitório de rede, fallback para SQLite com a mesma chave.
+
+O contrato do transporte remoto exige:
 1. enviar a chave idempotente ao servidor e garantir idempotência também no backend;
 2. validar sessão, membership, permissões e subscrição no servidor;
 3. rejeitar payload inválido e verificar referências pertencentes à mesma organização;
@@ -34,14 +36,14 @@ O adaptador fornecido pela aplicação deve:
 5. devolver sucesso apenas após confirmação persistida no servidor;
 6. classificar erros transitórios/permanentes na camada de integração futura.
 
-O executor actual não presume endpoint nem RPC ainda não definidos. O transporte é injectado pelo chamador; a integração com os comandos reais da frota e a política de conflitos por entidade continuam pendentes.
+O transporte é injectado para manter os testes independentes da rede. A resolução de conflitos em operações posteriores de edição/remoção e transições incompatíveis continua pendente.
 
 ## Limites ainda abertos
-- Não existe adaptador de rede ligado aos formulários/comandos reais da frota.
 - A resolução de conflitos (edição concorrente, registos apagados ou transições incompatíveis) requer regras por tipo de operação.
 - Anexos/documentos precisam de upload separado, metadados idempotentes e políticas de retenção.
 - A fila local usa chave idempotente global e rejeita colisões entre organizações.
-- A limpeza/retensão dos payloads sincronizados será definida antes de produção.
+- A limpeza/retenção dos payloads sincronizados será definida antes de produção.
+- A configuração de headers COOP/COEP no hosting de produção deverá ser confirmada antes de reactivar a publicação Web.
 
 ## Testes
 - `offline-queue.test.ts`: validação de entradas e obrigatoriedade da identidade do utilizador.
