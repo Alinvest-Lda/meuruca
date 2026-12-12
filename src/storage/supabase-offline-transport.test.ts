@@ -24,6 +24,7 @@ describe("Supabase offline sync transport", () => {
 
     expect(rpc).toHaveBeenCalledWith("sync_fleet_operation", {
       p_organization_id: "org-1",
+      p_actor_id: "user-a",
       p_operation: "vehicle.create",
       p_payload: { registration_number: "ABC-123", vehicle_type: "car" },
       p_idempotency_key: "offline-key-0001",
