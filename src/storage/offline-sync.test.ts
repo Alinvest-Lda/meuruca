@@ -111,6 +111,38 @@ describe("synchronizeOfflineQueue", () => {
     expect(result.synced).toBe(0);
   });
 
+  it("does not let delayed retries consume the send budget", async () => {
+    queue.recover.mockResolvedValue(0);
+    queue.get.mockResolvedValue([
+      {
+        id: 9, organizationId: "org-a", operation: "fuel.create",
+        payload: { litres: 10 }, idempotencyKey: "idem-delayed",
+        status: "failed", attempts: 2, updatedAt: "2026-12-12T09:59:00.000Z",
+      },
+      {
+        id: 10, organizationId: "org-a", operation: "incident.create",
+        payload: { description: "Falha na estrada" }, idempotencyKey: "idem-ready",
+        status: "pending", attempts: 0, updatedAt: "2026-12-12T09:00:00.000Z",
+      },
+    ]);
+    queue.claim.mockResolvedValue(true);
+    queue.synced.mockResolvedValue(true);
+    const send = jest.fn().mockResolvedValue(undefined);
+
+    const result = await synchronizeOfflineQueue("org-a", { send }, {
+      limit: 1,
+      now: () => Date.parse("2026-12-12T10:00:00.000Z"),
+    });
+
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({
+      idempotencyKey: "idem-ready",
+      operation: "incident.create",
+    }));
+    expect(result.skipped).toBe(1);
+    expect(result.synced).toBe(1);
+  });
+
   it("rejects invalid batch limits", async () => {
     await expect(synchronizeOfflineQueue("org-a", { send: jest.fn() }, { limit: 0 }))
       .rejects.toThrow("inteiro positivo");
