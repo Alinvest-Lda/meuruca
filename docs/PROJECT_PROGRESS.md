@@ -63,7 +63,7 @@ Continuam pendentes teste real de OTP SMS, validação em Android, revisão fina
 - `c54473e`: documentação das transições da fila offline por organização.
 - Workflow #537, commit `c54473e`: TypeScript, Jest, build Web, migrations completas e testes SQL/smoke/security concluídos com sucesso.
 - `f182f9b`: validação de entradas da fila offline — IDs, limites, intervalos e motivos de falha.
-- `16a5c9c`: testes unitários para entradas inválidas da fila offline. O workflow #540 está pendente de execução/resultado no momento desta actualização.
+- `16a5c9c`: testes unitários para entradas inválidas da fila offline. Os workflows #540 e #541 foram cancelados automaticamente quando commits posteriores actualizaram a branch; o workflow #544, associado ao commit documental mais recente, está pendente. O workflow #537 no commit anterior concluiu todos os controlos com sucesso.
 - O ramo permanece em `feature/M2-operations`; PR #3 continua Draft. A `main` não foi alterada e não foi efectuado deploy.
 
 ## Bloqueios prioritários
