@@ -61,7 +61,7 @@ describe("synchronizeOfflineQueue", () => {
   it("claims, sends with the idempotency key and confirms only after remote success", async () => {
     queue.recover.mockResolvedValue(0);
     queue.get.mockResolvedValue([{
-      id: 7, organizationId: "org-a", operation: "fuel.create",
+      id: 7, organizationId: "org-a", actorId: "user-a", operation: "fuel.create",
       payload: { litres: 20 }, idempotencyKey: "idem-7",
       status: "pending", attempts: 0, updatedAt: "2026-12-12T09:00:00Z",
     }]);
@@ -69,22 +69,22 @@ describe("synchronizeOfflineQueue", () => {
     queue.synced.mockResolvedValue(true);
     const send = jest.fn().mockResolvedValue(undefined);
 
-    const result = await synchronizeOfflineQueue("org-a", { send });
+    const result = await synchronizeOfflineQueue("org-a", "user-a", { send });
 
-    expect(queue.recover).toHaveBeenCalledWith("org-a");
-    expect(queue.claim).toHaveBeenCalledWith(7, "org-a");
+    expect(queue.recover).toHaveBeenCalledWith("org-a", "user-a");
+    expect(queue.claim).toHaveBeenCalledWith(7, "org-a", "user-a");
     expect(send).toHaveBeenCalledWith({
       organizationId: "org-a", operation: "fuel.create",
       payload: { litres: 20 }, idempotencyKey: "idem-7",
     });
-    expect(queue.synced).toHaveBeenCalledWith(7, "org-a");
+    expect(queue.synced).toHaveBeenCalledWith(7, "org-a", "user-a");
     expect(result.synced).toBe(1);
   });
 
   it("records a transport failure without marking the operation synced", async () => {
     queue.recover.mockResolvedValue(0);
     queue.get.mockResolvedValue([{
-      id: 8, organizationId: "org-a", operation: "incident.create",
+      id: 8, organizationId: "org-a", actorId: "user-a", operation: "incident.create",
       payload: {}, idempotencyKey: "idem-8",
       status: "pending", attempts: 0, updatedAt: "2026-12-12T09:00:00Z",
     }]);
@@ -94,7 +94,7 @@ describe("synchronizeOfflineQueue", () => {
 
     const result = await synchronizeOfflineQueue("org-a", { send });
 
-    expect(queue.fail).toHaveBeenCalledWith(8, "org-a", "Sem ligação");
+    expect(queue.fail).toHaveBeenCalledWith(8, "org-a", "user-a", "Sem ligação");
     expect(queue.synced).not.toHaveBeenCalled();
     expect(result.failed).toBe(1);
   });
@@ -115,12 +115,12 @@ describe("synchronizeOfflineQueue", () => {
     queue.recover.mockResolvedValue(0);
     queue.get.mockResolvedValue([
       {
-        id: 9, organizationId: "org-a", operation: "fuel.create",
+        id: 9, organizationId: "org-a", actorId: "user-a", operation: "fuel.create",
         payload: { litres: 10 }, idempotencyKey: "idem-delayed",
         status: "failed", attempts: 2, updatedAt: "2026-12-12T09:59:00.000Z",
       },
       {
-        id: 10, organizationId: "org-a", operation: "incident.create",
+        id: 10, organizationId: "org-a", actorId: "user-a", operation: "incident.create",
         payload: { description: "Falha na estrada" }, idempotencyKey: "idem-ready",
         status: "pending", attempts: 0, updatedAt: "2026-12-12T09:00:00.000Z",
       },
@@ -129,7 +129,7 @@ describe("synchronizeOfflineQueue", () => {
     queue.synced.mockResolvedValue(true);
     const send = jest.fn().mockResolvedValue(undefined);
 
-    const result = await synchronizeOfflineQueue("org-a", { send }, {
+    const result = await synchronizeOfflineQueue("org-a", "user-a", { send }, {
       limit: 1,
       now: () => Date.parse("2026-12-12T10:00:00.000Z"),
     });
@@ -144,7 +144,7 @@ describe("synchronizeOfflineQueue", () => {
   });
 
   it("rejects invalid batch limits", async () => {
-    await expect(synchronizeOfflineQueue("org-a", { send: jest.fn() }, { limit: 0 }))
+    await expect(synchronizeOfflineQueue("org-a", "user-a", { send: jest.fn() }, { limit: 0 }))
       .rejects.toThrow("inteiro positivo");
   });
 });
