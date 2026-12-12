@@ -2,7 +2,7 @@ import { createSupabaseOfflineSyncTransport } from "./supabase-offline-transport
 
 function makeClient(rpc: jest.Mock, userId = "user-a") {
   return {
-    auth: { getUser: jest.fn().mockResolvedValue({ data: { user: { id: userId } }, error: null }) },
+    auth: { getSession: jest.fn().mockResolvedValue({ data: { session: { user: { id: userId } } }, error: null }) },
     rpc,
   };
 }
@@ -54,7 +54,7 @@ describe("Supabase offline sync transport", () => {
   it("does not send a queued operation if the active account changes mid-sync", async () => {
     const rpc = jest.fn();
     const client = makeClient(rpc);
-    client.auth.getUser.mockResolvedValue({ data: { user: { id: "user-b" } }, error: null });
+    client.auth.getSession.mockResolvedValue({ data: { session: { user: { id: "user-b" } } }, error: null });
     const transport = createSupabaseOfflineSyncTransport(client as never, "user-a");
 
     await expect(transport.send({
