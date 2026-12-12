@@ -1,8 +1,8 @@
-import { isTransientNetworkError } from "./fleet-offline-create";
+import { isTransientNetworkError } from "./network-error";
 
 describe("isTransientNetworkError", () => {
   it.each([
-    new TypeError("Network request failed"),
+    new Error("Network request failed"),
     new Error("Failed to fetch"),
     Object.assign(new Error("Load failed"), { name: "NetworkError" }),
   ])("recognizes transient network failures", (error) => {
