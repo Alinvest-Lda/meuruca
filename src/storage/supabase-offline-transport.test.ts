@@ -1,12 +1,19 @@
 import { createSupabaseOfflineSyncTransport } from "./supabase-offline-transport";
 
+function makeClient(rpc: jest.Mock, userId = "user-a") {
+  return {
+    auth: { getUser: jest.fn().mockResolvedValue({ data: { user: { id: userId } }, error: null }) },
+    rpc,
+  };
+}
+
 describe("Supabase offline sync transport", () => {
   it("sends the allowlisted command to the authenticated idempotent RPC", async () => {
     const rpc = jest.fn().mockResolvedValue({
       data: { id: "vehicle-1", registration_number: "ABC-123" },
       error: null,
     });
-    const transport = createSupabaseOfflineSyncTransport({ rpc } as never);
+    const transport = createSupabaseOfflineSyncTransport(makeClient(rpc), "user-a");
 
     await expect(transport.send({
       organizationId: "org-1",
@@ -25,7 +32,7 @@ describe("Supabase offline sync transport", () => {
 
   it("rejects unknown operations without contacting the server", async () => {
     const rpc = jest.fn();
-    const transport = createSupabaseOfflineSyncTransport({ rpc } as never);
+    const transport = createSupabaseOfflineSyncTransport(makeClient(rpc), "user-a");
 
     await expect(transport.send({
       organizationId: "org-1", operation: "vehicle.delete",
@@ -36,7 +43,7 @@ describe("Supabase offline sync transport", () => {
 
   it("does not acknowledge a response without a persisted record identifier", async () => {
     const rpc = jest.fn().mockResolvedValue({ data: { accepted: true }, error: null });
-    const transport = createSupabaseOfflineSyncTransport({ rpc } as never);
+    const transport = createSupabaseOfflineSyncTransport(makeClient(rpc), "user-a");
 
     await expect(transport.send({
       organizationId: "org-1", operation: "incident.create",
@@ -44,9 +51,22 @@ describe("Supabase offline sync transport", () => {
     })).rejects.toThrow("não confirmou");
   });
 
+  it("does not send a queued operation if the active account changes mid-sync", async () => {
+    const rpc = jest.fn();
+    const client = makeClient(rpc);
+    client.auth.getUser.mockResolvedValue({ data: { user: { id: "user-b" } }, error: null });
+    const transport = createSupabaseOfflineSyncTransport(client as never, "user-a");
+
+    await expect(transport.send({
+      organizationId: "org-1", operation: "vehicle.create",
+      payload: { registration_number: "ABC-123" }, idempotencyKey: "offline-key-0005",
+    })).rejects.toThrow("sessão mudou");
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
   it("propagates server errors so the queue can retry", async () => {
     const rpc = jest.fn().mockResolvedValue({ data: null, error: { message: "Sem autorização" } });
-    const transport = createSupabaseOfflineSyncTransport({ rpc } as never);
+    const transport = createSupabaseOfflineSyncTransport(makeClient(rpc), "user-a");
 
     await expect(transport.send({
       organizationId: "org-1", operation: "fuel.create",
