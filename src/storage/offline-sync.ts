@@ -92,7 +92,6 @@ export async function synchronizeOfflineQueue(
     try {
       await transport.send({
         organizationId,
-        actorId,
         operation: operation.operation,
         payload: operation.payload,
         idempotencyKey: operation.idempotencyKey,
