@@ -36,8 +36,8 @@ describe("saveFleetCreate account ownership", () => {
   };
 
   it("refuses to save when the authenticated account changed", async () => {
-    const client = { auth: { getUser: jest.fn().mockResolvedValue({
-      data: { user: { id: "user-b" } }, error: null,
+    const client = { auth: { getSession: jest.fn().mockResolvedValue({
+      data: { session: { user: { id: "user-b" } } }, error: null,
     }) } };
 
     await expect(saveFleetCreate(client as never, input)).rejects.toThrow("A sessão mudou");
@@ -46,8 +46,8 @@ describe("saveFleetCreate account ownership", () => {
   });
 
   it("stores the originating account when a transient network error queues the operation", async () => {
-    const client = { auth: { getUser: jest.fn().mockResolvedValue({
-      data: { user: { id: "user-a" } }, error: null,
+    const client = { auth: { getSession: jest.fn().mockResolvedValue({
+      data: { session: { user: { id: "user-a" } } }, error: null,
     }) } };
     const send = jest.fn().mockRejectedValue(new Error("Network request failed"));
     (createSupabaseOfflineSyncTransport as jest.Mock).mockReturnValue({ send });
