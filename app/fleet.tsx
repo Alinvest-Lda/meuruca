@@ -303,9 +303,9 @@ export default function FleetScreen() {
 
   const synchronizePendingOperations = () => runSave(async () => {
     if (!supabase || !organizationId || !userId) throw new Error("A sessão ou organização não está disponível.");
-    const { data: authData, error: authError } = await supabase.auth.getUser();
+    const { data: authData, error: authError } = await supabase.auth.getSession();
     if (authError) throw authError;
-    if (!authData.user || authData.user.id !== userId) throw new Error("A sessão mudou. Actualize a página antes de sincronizar.");
+    if (!authData.session?.user || authData.session.user.id !== userId) throw new Error("A sessão mudou. Actualize a página antes de sincronizar.");
     const result = await synchronizeOfflineQueue(organizationId, userId, createSupabaseOfflineSyncTransport(supabase, userId));
     return `Sincronização concluída: ${result.synced} enviadas, ${result.failed} com falha, ${result.skipped} adiadas.`;
   }, "Sincronização concluída.");
