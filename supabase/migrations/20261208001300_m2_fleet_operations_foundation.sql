@@ -87,6 +87,43 @@ create unique index fleet_one_active_vehicle_per_driver
 create index fleet_assignments_org_started_idx
   on public.fleet_vehicle_assignments(organization_id, started_at desc);
 
+-- Assignment history is append-only: an active assignment may be closed once,
+-- but its identity and original start time cannot be rewritten or reactivated.
+create or replace function public.guard_fleet_assignment_transition()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if new.id is distinct from old.id
+     or new.organization_id is distinct from old.organization_id
+     or new.vehicle_id is distinct from old.vehicle_id
+     or new.driver_id is distinct from old.driver_id
+     or new.assignment_type is distinct from old.assignment_type
+     or new.started_at is distinct from old.started_at
+     or new.created_by is distinct from old.created_by
+     or new.created_at is distinct from old.created_at then
+    raise exception 'Assignment identity and start details are immutable';
+  end if;
+
+  if old.status <> 'active' or new.status <> 'closed' then
+    raise exception 'An active assignment may be closed once; closed assignments are immutable';
+  end if;
+
+  if new.ended_at is null then
+    new.ended_at := now();
+  end if;
+  if new.ended_at < old.started_at then
+    raise exception 'Assignment end cannot precede its start';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function public.guard_fleet_assignment_transition() from public,anon,authenticated;
+create trigger fleet_assignment_transition_guard
+  before update on public.fleet_vehicle_assignments
+  for each row execute function public.guard_fleet_assignment_transition();
+
 create table public.fleet_activities (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null references public.organizations(id) on delete restrict,
@@ -115,6 +152,58 @@ create index fleet_activities_vehicle_date_idx
   on public.fleet_activities(organization_id, vehicle_id, started_at desc);
 create index fleet_activities_driver_date_idx
   on public.fleet_activities(organization_id, driver_id, started_at desc);
+
+-- Activity workflow is one-way: planned -> in progress -> completed,
+-- with cancellation available from either open state. Closed records remain immutable.
+create or replace function public.guard_fleet_activity_transition()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if old.status in ('completed','cancelled') then
+    raise exception 'Completed or cancelled activities are immutable';
+  end if;
+
+  if new.status is distinct from old.status then
+    if not (
+      (old.status = 'planned' and new.status in ('in_progress','cancelled'))
+      or (old.status = 'in_progress' and new.status in ('completed','cancelled'))
+    ) then
+      raise exception 'Invalid fleet activity status transition';
+    end if;
+
+    if new.status = 'in_progress' and new.started_at is null then
+      new.started_at := now();
+    end if;
+    if new.status in ('completed','cancelled') and new.completed_at is null then
+      new.completed_at := now();
+    end if;
+  end if;
+
+  if new.status = 'in_progress' and new.started_at is null then
+    raise exception 'An in-progress activity requires a start timestamp';
+  end if;
+  if new.status = 'completed' and (new.started_at is null or new.completed_at is null) then
+    raise exception 'A completed activity requires start and completion timestamps';
+  end if;
+  if new.completed_at is not null and new.started_at is not null
+     and new.completed_at < new.started_at then
+    raise exception 'Activity completion cannot precede its start';
+  end if;
+  if new.odometer_end is not null and new.odometer_start is not null
+     and new.odometer_end < new.odometer_start then
+    raise exception 'Activity end odometer cannot precede its start odometer';
+  end if;
+
+  new.updated_at := now();
+  return new;
+end;
+$$;
+revoke all on function public.guard_fleet_activity_transition() from public, anon, authenticated;
+create trigger fleet_activity_transition_guard
+  before update on public.fleet_activities
+  for each row execute function public.guard_fleet_activity_transition();
 
 create or replace function public.set_fleet_updated_at()
 returns trigger
@@ -428,10 +517,13 @@ language sql
 stable
 set search_path = ''
 as $$
-  select coalesce(
-    (public.check_subscription_access(p_organization_id, 'app')->>'allowed')::boolean,
-    false
-  );
+  select case
+    when not private.is_org_member(p_organization_id) then false
+    else coalesce(
+      (public.check_subscription_access(p_organization_id, 'app')->>'allowed')::boolean,
+      false
+    )
+  end;
 $$;
 revoke all on function private.has_fleet_app_access(uuid) from public, anon;
 grant execute on function private.has_fleet_app_access(uuid) to authenticated;

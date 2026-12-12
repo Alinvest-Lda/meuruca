@@ -3,10 +3,7 @@
 
 begin;
 
-set local role service_role;
-select set_config('request.jwt.claim.role','service_role',true);
-select set_config('request.jwt.claim.sub','66666666-6666-4666-8666-666666666666',true);
-
+-- auth.users is managed by Supabase Auth; create the fixture as the migration-test owner.
 insert into auth.users (id, aud, role, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
 values ('66666666-6666-4666-8666-666666666666','authenticated','authenticated',
         'm1-gate-null-period@meuruca.invalid',
@@ -30,6 +27,11 @@ insert into public.subscriptions(
  ('66666666-0002-4000-8000-000000000002','66666666-0001-4000-8000-000000000001','trial',now()-interval '1 day',null),
  ('66666666-0002-4000-8000-000000000003','66666666-0001-4000-8000-000000000001','grace_period',now()-interval '1 day',null),
  ('66666666-0002-4000-8000-000000000004','66666666-0001-4000-8000-000000000001','active',now()+interval '1 day',now()+interval '31 days');
+
+-- Exercise the SECURITY DEFINER gate with a service-role JWT identity.
+set local role service_role;
+select set_config('request.jwt.claim.role','service_role',true);
+select set_config('request.jwt.claim.sub','66666666-6666-4666-8666-666666666666',true);
 
 do $$
 declare

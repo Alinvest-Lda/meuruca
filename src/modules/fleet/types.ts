@@ -48,6 +48,8 @@ export interface FleetActivity {
   completed_at: string | null;
   origin_label: string | null;
   destination_label: string | null;
+  external_reference: string | null;
+  notes: string | null;
   odometer_start: number | null;
   odometer_end: number | null;
 }
@@ -99,4 +101,113 @@ export interface DriverFinancialSummary {
   expenseMzn: number;
   netMzn: number;
   records: number;
+}
+
+export type FleetMaintenanceOrderType = "preventive" | "corrective";
+export type FleetMaintenanceStatus = "planned" | "in_progress" | "completed" | "cancelled";
+export interface FleetMaintenanceOrder {
+  id: string;
+  organization_id: string;
+  vehicle_id: string;
+  order_type: FleetMaintenanceOrderType;
+  status: FleetMaintenanceStatus;
+  title: string;
+  description: string | null;
+  supplier_name: string | null;
+  odometer_reading: number | null;
+  scheduled_date: string | null;
+  opened_at: string | null;
+  completed_at: string | null;
+  cost_amount: number;
+  currency: "MZN";
+  next_service_odometer: number | null;
+  next_service_date: string | null;
+  created_at: string;
+  updated_at: string;
+}
+export type FleetFuelType = "petrol" | "diesel" | "electric" | "lpg" | "other";
+export interface FleetFuelRecord {
+  id: string;
+  organization_id: string;
+  vehicle_id: string;
+  driver_id: string | null;
+  filled_at: string;
+  odometer_reading: number;
+  fuel_type: FleetFuelType;
+  litres: number;
+  unit_price: number;
+  total_amount: number;
+  station_name: string | null;
+  is_full_tank: boolean;
+  receipt_reference: string | null;
+  notes: string | null;
+  created_at: string;
+  is_voided?: boolean;
+  correction_reason?: string | null;
+  corrected_at?: string | null;
+}
+
+
+export type FleetIncidentType = "accident" | "damage" | "breakdown" | "theft" | "traffic_fine" | "safety" | "other";
+export type FleetIncidentSeverity = "low" | "medium" | "high" | "critical";
+export type FleetIncidentStatus = "reported" | "investigating" | "resolved" | "closed";
+export interface FleetIncident {
+  id: string;
+  organization_id: string;
+  vehicle_id: string;
+  driver_id: string | null;
+  incident_type: FleetIncidentType;
+  severity: FleetIncidentSeverity;
+  status: FleetIncidentStatus;
+  occurred_at: string;
+  location_label: string | null;
+  description: string;
+  people_involved: string | null;
+  evidence_reference: string | null;
+  resolution_notes: string | null;
+  resolved_at: string | null;
+  reported_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+
+export interface FleetEntityHistory {
+  id: string;
+  organization_id: string;
+  entity_type: "vehicle" | "driver";
+  entity_id: string;
+  action: "created" | "profile_updated" | "status_changed";
+  old_values: Record<string, unknown> | null;
+  new_values: Record<string, unknown> | null;
+  changed_by: string | null;
+  changed_at: string;
+}
+
+
+export type FleetDailyClosureStatus = "closed" | "reopened";
+export interface FleetDailyClosure {
+  id: string;
+  organization_id: string;
+  close_date: string;
+  status: FleetDailyClosureStatus;
+  summary: Record<string, unknown>;
+  discrepancy_snapshot: Record<string, unknown>[];
+  notes: string | null;
+  closed_by: string;
+  closed_at: string;
+  reopened_by: string | null;
+  reopened_at: string | null;
+  reopen_reason: string | null;
+  created_at: string;
+  updated_at: string;
+}
+export interface FleetDailyClosureEvent {
+  id: string;
+  organization_id: string;
+  closure_id: string;
+  event_type: "closed" | "reopened";
+  reason: string | null;
+  actor_id: string;
+  occurred_at: string;
 }

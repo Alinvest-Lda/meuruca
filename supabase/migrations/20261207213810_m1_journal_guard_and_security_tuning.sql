@@ -33,7 +33,6 @@ end;
 $$;
 
 revoke all on function public.guard_posted_journal_mutation() from public, anon, authenticated;
-revoke all on function public.rls_auto_enable() from public, anon, authenticated;
 
 drop policy if exists profiles_select_self on public.profiles;
 create policy profiles_select_self on public.profiles

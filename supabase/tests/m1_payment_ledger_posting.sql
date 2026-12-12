@@ -69,6 +69,16 @@ begin
     null,'55555555-5555-4555-8555-555555555555','258841234567'
   );
 
+  select * into v_pending_event
+  from public.apply_payment_provider_event(
+    'mpesa','evt-m1-ledger-post-pending','M1-LEDGER-POST-TEST',
+    'SIM-M1-LEDGER-POST','pending',500,'EXT-M1-LEDGER-POST',null
+  );
+
+  if v_pending_event.payment_status <> 'pending' then
+    raise exception 'Payment did not enter pending before confirmation';
+  end if;
+
   select * into v_event
   from public.apply_payment_provider_event(
     'mpesa','evt-m1-ledger-post-success','M1-LEDGER-POST-TEST',
@@ -242,6 +252,10 @@ begin
   );
 
   perform * from public.apply_payment_provider_event(
+    'mpesa','evt-m1-ledger-early-pending','M1-LEDGER-EARLY-REVERSAL',
+    'SIM-M1-LEDGER-EARLY','pending',300,'EXT-M1-LEDGER-EARLY',null
+  );
+  perform * from public.apply_payment_provider_event(
     'mpesa','evt-m1-ledger-early-success','M1-LEDGER-EARLY-REVERSAL',
     'SIM-M1-LEDGER-EARLY','succeeded',300,'EXT-M1-LEDGER-EARLY',null
   );
@@ -269,6 +283,6 @@ begin
   if not v_rejected then
     raise exception 'A reversed payment was posted after its provider reversal';
   end if;
-end $;
+end $$;
 
 rollback;
