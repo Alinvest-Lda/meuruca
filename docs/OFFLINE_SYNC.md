@@ -8,7 +8,7 @@ O módulo `src/storage/offline-queue.ts` mantém a fila SQLite local, separada p
 - Cada operação guarda o ID do utilizador autenticado no momento da criação; consulta, aquisição, confirmação, falha e recuperação filtram por organização e utilizador.
 - A sincronização ignora qualquer registo cujo utilizador de origem não corresponda à sessão activa e o adaptador volta a validar a identidade imediatamente antes de cada RPC, protegendo também contra troca de conta durante um lote.
 - Filas de versões antigas sem `actor_id` são isoladas em `failed`, ficam visíveis como pendência de revisão manual e nunca são atribuídas automaticamente ao utilizador actual.
-- Aquisição, confirmação, registo de falha e recuperação incluem o ID da organização na condição SQL.
+- Aquisição, confirmação, registo de falha e recuperação incluem os IDs da organização e do utilizador na condição SQL.
 - A aquisição é condicional; apenas uma chamada que altere uma linha adquire a operação.
 - A confirmação de sucesso só ocorre depois de o transporte remoto resolver sem erro.
 - IDs, limites, intervalos de recuperação e motivos de falha são validados.
@@ -26,15 +26,16 @@ O módulo `src/storage/offline-queue.ts` mantém a fila SQLite local, separada p
 - Devolve contagens de sincronizadas, falhadas, ignoradas e tentativas esgotadas.
 
 ## Transporte remoto implementado
-`src/storage/supabase-offline-transport.ts` envia os comandos para a RPC `sync_fleet_operation`. A migração `20261212010000_m4_offline_fleet_sync_receiver.sql` valida sessão, membership, permissões, subscrição, formato e allowlist de operações; a chave idempotente é persistida no servidor. Os sete formulários de criação da frota usam o mesmo fluxo: envio remoto e, apenas perante erro transitório de rede, fallback para SQLite com a mesma chave.
+`src/storage/supabase-offline-transport.ts` envia os comandos para a RPC `sync_fleet_operation`. A migração `20261212010000_m4_offline_fleet_sync_receiver.sql` valida sessão, membership, permissões, subscrição, formato e allowlist de operações; confirma que viaturas e motoristas referenciados pertencem à organização; a chave idempotente é persistida no servidor e só pode ser reproduzida pelo utilizador que a criou. Os sete formulários de criação da frota usam o mesmo fluxo: envio remoto e, apenas perante erro transitório de rede, fallback para SQLite com a mesma chave.
 
 O contrato do transporte remoto exige:
 1. enviar a chave idempotente ao servidor e garantir idempotência também no backend;
 2. validar sessão, membership, permissões e subscrição no servidor;
 3. rejeitar payload inválido e verificar referências pertencentes à mesma organização;
 4. não tratar a organização indicada pelo cliente como prova de autorização;
-5. devolver sucesso apenas após confirmação persistida no servidor;
-6. classificar erros transitórios/permanentes na camada de integração futura.
+5. verificar o utilizador de origem antes de devolver qualquer resultado idempotente;
+6. devolver sucesso apenas após confirmação persistida no servidor;
+7. classificar erros transitórios/permanentes na camada de integração.
 
 O transporte é injectado para manter os testes independentes da rede. A resolução de conflitos em operações posteriores de edição/remoção e transições incompatíveis continua pendente.
 
@@ -48,4 +49,4 @@ O transporte é injectado para manter os testes independentes da rede. A resolu�
 ## Testes
 - `offline-queue.test.ts`: validação de entradas e obrigatoriedade da identidade do utilizador.
 - `offline-sync.test.ts`: backoff, elegibilidade, envio idempotente, falha de transporte, isolamento por organização/utilizador e prevenção de starvation por retries adiados.
-- O CI mais recente confirmou TypeScript, Jest (67 testes) e migrações/segurança SQL; o build Web falhou porque o Metro não tratava o ficheiro WASM do Expo SQLite como asset. Foi acrescentada configuração Metro para WASM e cabeçalhos COOP/COEP; a nova execução do CI ainda está pendente.
+- A execução #48947188912 confirmou migrations e testes SQL/RLS, mas falhou no typecheck por duas assinaturas desactualizadas nos testes, já corrigidas. Foram acrescentados testes para troca de conta, isolamento de idempotência entre membros da mesma organização e referências de viaturas entre organizações. A nova execução do CI deverá validar TypeScript, Jest, build Web e a cadeia SQL completa.
