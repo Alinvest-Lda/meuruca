@@ -6,14 +6,14 @@
 
 ## Progresso global
 
-**41% de execução funcional ponderada.** O total considera apenas os milestones de entrega funcional: M2 (40%), M3 (35%) e M4 (25%). M1 é o marco final de validação integrada e é apresentado separadamente para evitar dupla contagem.
+**47% de execução funcional ponderada (estimativa revista após integração do receptor remoto e sincronização por utilizador).** O total considera apenas os milestones de entrega funcional: M2 (40%), M3 (35%) e M4 (25%). M1 é o marco final de validação integrada e é apresentado separadamente para evitar dupla contagem.
 
 | Milestone | Peso no total funcional | Progresso estimado | Contributo |
 |---|---:|---:|---:|
 | M2 — Operações e gestão da frota | 40% | 75% | 30,0% |
 | M3 — Gestão financeira, contratos e pagamentos | 35% | 22% | 7,7% |
-| M4 — Sincronização, automação e inteligência | 25% | 15% | 3,8% |
-| **Total funcional** | **100%** |  | **41,5% ≈ 41%** |
+| M4 — Sincronização, automação e inteligência | 25% | 40% | 10,0% |
+| **Total funcional** | **100%** |  | **47,7% ≈ 48%** |
 | M1 — Fecho integrado (marco final, não aditivo) | — | **52%** | Validação transversal |
 
 As percentagens são estimativas baseadas em critérios de aceitação e evidência disponível. Código sem execução ou teste real recebe progresso parcial.
@@ -28,7 +28,7 @@ Implementado no ramo:
 - Autenticação alternativa por telefone/OTP no cliente e sincronização do telefone no perfil.
 - Painel de saúde da frota, alertas operacionais e indicadores de custos directos.
 
-A cadeia completa de migrations e os testes SQL/RLS disponíveis foram executados com sucesso em base Supabase descartável no workflow #558 (commit `0b0c07f`). O mesmo workflow confirmou TypeScript, Jest e build Web. Permanecem: teste real de SMS, validação em dispositivos Android, anexos binários e Storage, calendário operacional mais completo, relatórios exportáveis e validação funcional ponta a ponta.
+A cadeia completa de migrations e os testes SQL/RLS foram executados com sucesso em base Supabase descartável no workflow #48947188912. A mesma execução identificou erros de typecheck nos testes de sincronização, já corrigidos; TypeScript, Jest e build Web aguardam nova execução. Permanecem: teste real de SMS, validação em dispositivos Android, anexos binários e Storage, calendário operacional mais completo, relatórios exportáveis e validação funcional ponta a ponta.
 
 ## M3 — 22%
 
@@ -36,15 +36,15 @@ Existe fundação de ledger de dupla entrada, contas e mapeamentos por finalidad
 
 Faltam a experiência financeira completa na app, contratos/reservas/comprovativos/recibos, fluxos completos de remunerações e fornecedores, adaptador M-Pesa real validado e testes integrados. Não há autorização para activar cobranças ou desembolsos reais.
 
-## M4 — 15%
+## M4 — 40%
 
-Existe fila SQLite local com idempotência, isolamento por organização, aquisição condicional, transições de estado, recuperação de operações abandonadas e contagem por estado. Foram acrescentadas validações de identificadores, limites de leitura, intervalos de recuperação e motivos de falha. O executor tem backoff exponencial, limite de tentativas e prioridade a novos registos; foi agora corrigido um caso em que retries ainda em backoff podiam consumir o limite do lote e atrasar operações elegíveis. O teste de regressão desta última correcção aguarda CI.
+Existe fila SQLite local com idempotência, isolamento por organização e utilizador, aquisição condicional, transições de estado, recuperação de operações abandonadas e contagem por estado. O executor tem backoff exponencial, limite de tentativas e prioridade a novos registos. Os sete formulários de criação usam RPC idempotente com fallback local em falhas transitórias; a RPC valida membership, subscrição, propriedade dos registos referenciados e identidade do autor, e não permite replay de recibos por outro membro. O CI anterior confirmou a cadeia SQL/RLS, mas uma execução posterior falhou no typecheck de testes, já corrigido; aguarda-se a nova validação completa.
 
-Ainda faltam sincronizador de rede completo, backoff e política de tentativas, resolução de conflitos, anexos/documentos, notificações/automação, monitorização operacional e relatórios avançados.
+Ainda faltam resolução de conflitos em edição/remoção, anexos/documentos, sincronização de ficheiros, notificações/automação, monitorização operacional, relatórios avançados e validação real em Android/Web.
 
 ## M1 — 52% (fecho integrado)
 
-A fundação de identidade, organizações, memberships, RLS, ledger, pagamentos e subscrições está implementada. O workflow #558 (commit `0b0c07f`) confirmou:
+A fundação de identidade, organizações, memberships, RLS, ledger, pagamentos e subscrições está implementada. O workflow #48947188912 confirmou migrations completas e testes SQL/smoke/security em base descartável. O typecheck dessa execução detectou erros de assinatura nos novos testes, já corrigidos. A execução completa seguinte deverá confirmar:
 - instalação de dependências;
 - TypeScript;
 - testes Jest;
