@@ -55,7 +55,7 @@ begin
  v_rejected := false;
  begin
   perform public.sync_fleet_operation(
-   'a1100000-0000-4000-8000-000000000010','vehicle.create',
+   'a1100000-0000-4000-8000-000000000010','a1100000-0000-4000-8000-000000000002','vehicle.create',
    '{"registration_number":"SYNC-001","vehicle_type":"car","ownership_type":"owned"}'::jsonb,
    'sync-key-0001'
   );
@@ -67,7 +67,7 @@ begin
  v_rejected := false;
  begin
   perform public.sync_fleet_operation(
-   'a1100000-0000-4000-8000-000000000010','vehicle.create',
+   'a1100000-0000-4000-8000-000000000010','a1100000-0000-4000-8000-000000000001','vehicle.create',
    '{"registration_number":"SYNC-002","vehicle_type":"car","ownership_type":"owned"}'::jsonb,
    'sync-key-0001'
   );
@@ -88,7 +88,7 @@ begin
  v_rejected := false;
  begin
   perform public.sync_fleet_operation(
-   'a1100000-0000-4000-8000-000000000010','vehicle.create',
+   'a1100000-0000-4000-8000-000000000010','a1100000-0000-4000-8000-000000000001','vehicle.create',
    '{"registration_number":"SYNC-003","vehicle_type":"car","ownership_type":"owned","created_by":"a1100000-0000-4000-8000-000000000002"}'::jsonb,
    'sync-key-0003'
   );
@@ -117,7 +117,7 @@ declare v_rejected boolean := false;
 begin
  begin
   perform public.sync_fleet_operation(
-   'a1100000-0000-4000-8000-000000000010','vehicle.create',
+   'a1100000-0000-4000-8000-000000000010','a1100000-0000-4000-8000-000000000003','vehicle.create',
    '{"registration_number":"SYNC-OUT","vehicle_type":"car","ownership_type":"owned"}'::jsonb,
    'sync-key-outside'
   );
