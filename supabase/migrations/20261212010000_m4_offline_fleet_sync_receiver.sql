@@ -73,7 +73,7 @@ begin
     when 'assignment.create' then
       v_allowed_keys := array['vehicle_id','driver_id','assignment_type','started_at'];
     when 'activity.create' then
-      v_allowed_keys := array['vehicle_id','driver_id','activity_type','origin_label','destination_label','external_reference','notes','odometer_start'];
+      v_allowed_keys := array['vehicle_id','driver_id','activity_type','status','started_at','origin_label','destination_label','external_reference','notes','odometer_start'];
     when 'maintenance.create' then
       v_allowed_keys := array['vehicle_id','order_type','title','description','supplier_name','odometer_reading','scheduled_date','cost_amount','next_service_odometer','next_service_date'];
     when 'fuel.create' then
@@ -145,12 +145,17 @@ begin
       ) returning pg_catalog.to_jsonb(inserted) into v_result;
 
     when 'activity.create' then
+      if coalesce(p_payload->>'status','planned') not in ('planned','in_progress') then
+        raise exception 'Unsupported offline activity status' using errcode = '22023';
+      end if;
       insert into public.fleet_activities as inserted(
-        organization_id,vehicle_id,driver_id,activity_type,status,origin_label,
+        organization_id,vehicle_id,driver_id,activity_type,status,started_at,origin_label,
         destination_label,external_reference,notes,odometer_start,created_by
       ) values (
         p_organization_id,(p_payload->>'vehicle_id')::uuid,
-        nullif(p_payload->>'driver_id','')::uuid,p_payload->>'activity_type','planned',
+        nullif(p_payload->>'driver_id','')::uuid,p_payload->>'activity_type',
+        coalesce(nullif(p_payload->>'status',''),'planned'),
+        nullif(p_payload->>'started_at','')::timestamptz,
         nullif(trim(p_payload->>'origin_label'),''),nullif(trim(p_payload->>'destination_label'),''),
         nullif(trim(p_payload->>'external_reference'),''),nullif(trim(p_payload->>'notes'),''),
         nullif(p_payload->>'odometer_start','')::numeric,v_actor
