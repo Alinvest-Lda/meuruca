@@ -13,7 +13,7 @@ describe("Supabase offline sync transport", () => {
       data: { id: "vehicle-1", registration_number: "ABC-123" },
       error: null,
     });
-    const transport = createSupabaseOfflineSyncTransport(makeClient(rpc), "user-a");
+    const transport = createSupabaseOfflineSyncTransport(makeClient(rpc) as never, "user-a");
 
     await expect(transport.send({
       organizationId: "org-1",
@@ -32,7 +32,7 @@ describe("Supabase offline sync transport", () => {
 
   it("rejects unknown operations without contacting the server", async () => {
     const rpc = jest.fn();
-    const transport = createSupabaseOfflineSyncTransport(makeClient(rpc), "user-a");
+    const transport = createSupabaseOfflineSyncTransport(makeClient(rpc) as never, "user-a");
 
     await expect(transport.send({
       organizationId: "org-1", operation: "vehicle.delete",
@@ -43,7 +43,7 @@ describe("Supabase offline sync transport", () => {
 
   it("does not acknowledge a response without a persisted record identifier", async () => {
     const rpc = jest.fn().mockResolvedValue({ data: { accepted: true }, error: null });
-    const transport = createSupabaseOfflineSyncTransport(makeClient(rpc), "user-a");
+    const transport = createSupabaseOfflineSyncTransport(makeClient(rpc) as never, "user-a");
 
     await expect(transport.send({
       organizationId: "org-1", operation: "incident.create",
@@ -66,7 +66,7 @@ describe("Supabase offline sync transport", () => {
 
   it("propagates server errors so the queue can retry", async () => {
     const rpc = jest.fn().mockResolvedValue({ data: null, error: { message: "Sem autorização" } });
-    const transport = createSupabaseOfflineSyncTransport(makeClient(rpc), "user-a");
+    const transport = createSupabaseOfflineSyncTransport(makeClient(rpc) as never, "user-a");
 
     await expect(transport.send({
       organizationId: "org-1", operation: "fuel.create",
