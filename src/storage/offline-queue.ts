@@ -55,6 +55,12 @@ async function database(): Promise<SQLite.SQLiteDatabase> {
   return databasePromise;
 }
 
+function requireOrganizationId(organizationId: string, action: string): void {
+  if (typeof organizationId !== "string" || !organizationId.trim()) {
+    throw new Error(`A organização é obrigatória para ${action}.`);
+  }
+}
+
 export async function enqueueOfflineOperation<T>(
   input: { idempotencyKey: string; organizationId: string; operation: string; payload: T },
 ): Promise<OfflineOperation<T>> {
@@ -76,8 +82,6 @@ export async function enqueueOfflineOperation<T>(
     "SELECT * FROM offline_operations WHERE idempotency_key = ?", input.idempotencyKey,
   );
   if (!row) throw new Error("Não foi possível guardar a operação offline.");
-  // A reused key must never return another tenant's queued operation or silently
-  // bind a different payload to an already accepted command.
   if (row.organization_id !== input.organizationId || row.operation !== input.operation
       || row.payload_json !== payloadJson) {
     throw new Error("A chave idempotente já está associada a outra operação.");
@@ -89,23 +93,24 @@ export async function getPendingOfflineOperations<T = unknown>(
   organizationId: string,
   limit = 50,
 ): Promise<OfflineOperation<T>[]> {
-  if (!organizationId.trim()) throw new Error("A organização é obrigatória para consultar a fila.");
+  requireOrganizationId(organizationId, "consultar a fila");
+  if (!Number.isSafeInteger(limit) || limit < 1) {
+    throw new Error("O limite da fila deve ser um número inteiro positivo.");
+  }
   const db = await database();
   const rows = await db.getAllAsync<OfflineOperationRow>(
     "SELECT * FROM offline_operations WHERE organization_id = ? AND status IN ('pending','failed') ORDER BY created_at LIMIT ?",
-    organizationId, Math.max(1, Math.min(limit, 200)),
+    organizationId, Math.min(limit, 200),
   );
   return rows.map((row) => mapRow<T>(row));
 }
 
-/**
- * Atomically claims an operation for one synchronizer.
- * False means it was already claimed or is no longer eligible.
- */
+/** Atomically claims an operation for one synchronizer; false means it is not eligible. */
 export async function markOfflineOperationProcessing(id: number, organizationId: string): Promise<boolean> {
-  if (!Number.isSafeInteger(id) || id <= 0 || !organizationId.trim()) {
-    throw new Error("A operação e a organização são obrigatórias para iniciar a sincronização.");
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    throw new Error("O identificador da operação deve ser um inteiro positivo.");
   }
+  requireOrganizationId(organizationId, "iniciar a sincronização");
   const db = await database();
   const result = await db.runAsync(
     "UPDATE offline_operations SET status = 'processing', attempts = attempts + 1, updated_at = ?, last_error = NULL WHERE id = ? AND organization_id = ? AND status IN ('pending','failed')",
@@ -115,9 +120,10 @@ export async function markOfflineOperationProcessing(id: number, organizationId:
 }
 
 export async function markOfflineOperationSynced(id: number, organizationId: string): Promise<boolean> {
-  if (!Number.isSafeInteger(id) || id <= 0 || !organizationId.trim()) {
-    throw new Error("A operação e a organização são obrigatórias para confirmar a sincronização.");
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    throw new Error("O identificador da operação deve ser um inteiro positivo.");
   }
+  requireOrganizationId(organizationId, "confirmar a sincronização");
   const db = await database();
   const result = await db.runAsync(
     "UPDATE offline_operations SET status = 'synced', updated_at = ?, last_error = NULL WHERE id = ? AND organization_id = ? AND status = 'processing'",
@@ -127,21 +133,28 @@ export async function markOfflineOperationSynced(id: number, organizationId: str
 }
 
 export async function markOfflineOperationFailed(id: number, organizationId: string, reason: string): Promise<boolean> {
-  if (!Number.isSafeInteger(id) || id <= 0 || !organizationId.trim()) {
-    throw new Error("A operação e a organização são obrigatórias para registar a falha.");
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    throw new Error("O identificador da operação deve ser um inteiro positivo.");
+  }
+  requireOrganizationId(organizationId, "registar a falha");
+  if (typeof reason !== "string" || !reason.trim()) {
+    throw new Error("É necessário indicar o motivo da falha de sincronização.");
   }
   const db = await database();
   const result = await db.runAsync(
     "UPDATE offline_operations SET status = 'failed', updated_at = ?, last_error = ? WHERE id = ? AND organization_id = ? AND status = 'processing'",
-    new Date().toISOString(), reason.slice(0, 500), id, organizationId,
+    new Date().toISOString(), reason.trim().slice(0, 500), id, organizationId,
   );
   return result.changes === 1;
 }
 
 export async function resetStaleProcessingOperations(organizationId: string, olderThanMinutes = 10): Promise<number> {
-  if (!organizationId.trim()) throw new Error("A organização é obrigatória para recuperar operações offline.");
+  requireOrganizationId(organizationId, "recuperar operações offline");
+  if (!Number.isFinite(olderThanMinutes) || olderThanMinutes <= 0) {
+    throw new Error("O intervalo de recuperação deve ser um número positivo.");
+  }
   const db = await database();
-  const cutoff = new Date(Date.now() - Math.max(1, olderThanMinutes) * 60_000).toISOString();
+  const cutoff = new Date(Date.now() - olderThanMinutes * 60_000).toISOString();
   const result = await db.runAsync(
     "UPDATE offline_operations SET status = 'pending', updated_at = ? WHERE organization_id = ? AND status = 'processing' AND updated_at < ?",
     new Date().toISOString(), organizationId, cutoff,
@@ -150,7 +163,7 @@ export async function resetStaleProcessingOperations(organizationId: string, old
 }
 
 export async function getOfflineQueueCounts(organizationId: string): Promise<Record<OfflineOperationStatus, number>> {
-  if (!organizationId.trim()) throw new Error("A organização é obrigatória para consultar a fila.");
+  requireOrganizationId(organizationId, "consultar a fila");
   const db = await database();
   const rows = await db.getAllAsync<{ status: OfflineOperationStatus; total: number }>(
     "SELECT status, COUNT(*) as total FROM offline_operations WHERE organization_id = ? GROUP BY status",
