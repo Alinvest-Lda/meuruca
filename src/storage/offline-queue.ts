@@ -186,7 +186,7 @@ export async function resetStaleProcessingOperations(organizationId: string, act
   return result.changes;
 }
 
-export async function getOfflineQueueCounts(organizationId: string, actorId: string): Promise<Record<OfflineOperationStatus, number>> {
+export async function getOfflineQueueCounts(organizationId: string, actorId: string): Promise<Record<OfflineOperationStatus, number> & { unassigned: number }> {
   requireOrganizationId(organizationId, "consultar a fila");
   requireActorId(actorId, "consultar a fila");
   const db = await database();
@@ -194,9 +194,14 @@ export async function getOfflineQueueCounts(organizationId: string, actorId: str
     "SELECT status, COUNT(*) as total FROM offline_operations WHERE organization_id = ? AND actor_id = ? GROUP BY status",
     organizationId, actorId,
   );
-  return rows.reduce((counts, row) => ({ ...counts, [row.status]: row.total }), {
+  const counts = rows.reduce((result, row) => ({ ...result, [row.status]: row.total }), {
     pending: 0, processing: 0, synced: 0, failed: 0,
   });
+  const legacy = await db.getFirstAsync<{ total: number }>(
+    "SELECT COUNT(*) as total FROM offline_operations WHERE organization_id = ? AND actor_id IS NULL AND status = 'failed'",
+    organizationId,
+  );
+  return { ...counts, unassigned: legacy?.total ?? 0 };
 }
 
 function mapRow<T>(row: OfflineOperationRow): OfflineOperation<T> {
