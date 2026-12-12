@@ -31,9 +31,9 @@ export function createSupabaseOfflineSyncTransport(
       if (!input.organizationId.trim() || !input.idempotencyKey.trim()) {
         throw new Error("A organização e a chave idempotente são obrigatórias.");
       }
-      const { data: authData, error: authError } = await client.auth.getUser();
+      const { data: authData, error: authError } = await client.auth.getSession();
       if (authError) throw authError;
-      if (!authData.user || authData.user.id !== expectedActorId) {
+      if (!authData.session?.user || authData.session.user.id !== expectedActorId) {
         throw new Error("A sessão mudou durante a sincronização; a operação foi protegida.");
       }
       const { data, error } = await client.rpc("sync_fleet_operation", {
