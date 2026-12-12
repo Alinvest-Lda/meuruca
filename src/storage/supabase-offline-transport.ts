@@ -38,6 +38,7 @@ export function createSupabaseOfflineSyncTransport(
       }
       const { data, error } = await client.rpc("sync_fleet_operation", {
         p_organization_id: input.organizationId,
+        p_actor_id: expectedActorId,
         p_operation: input.operation,
         p_payload: input.payload as Json,
         p_idempotency_key: input.idempotencyKey,
