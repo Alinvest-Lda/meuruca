@@ -19,7 +19,7 @@ O módulo `src/storage/offline-queue.ts` mantém a fila SQLite local, separada p
 - Dá prioridade às operações novas (`pending`) antes das tentativas adiadas (`failed`), para que uma fila de falhas em backoff não bloqueie trabalho novo.
 - Operações ignoradas por ainda estarem em backoff ou por perderem uma disputa de aquisição não consomem o limite de envios do lote; o executor continua a procurar trabalho elegível dentro da janela de candidatos.
 - Recupera operações que ficaram em processamento há mais de 10 minutos.
-- Envia organização, tipo de operação, payload e chave idempotente ao adaptador remoto.
+- Envia organização, utilizador esperado, tipo de operação, payload e chave idempotente ao adaptador remoto; o servidor compara o utilizador esperado com `auth.uid()` na mesma chamada RPC.
 - Usa backoff exponencial: 1, 2, 4, 8, 16, 32 e depois 60 minutos.
 - Limita a 8 tentativas; operações esgotadas ficam em estado failed para revisão, não são descartadas.
 - Não processa operações de outra organização nem de outro utilizador.
