@@ -19,7 +19,7 @@ export interface FleetHealthSummary {
   activities: { planned: number; inProgress: number; completed: number; cancelled: number };
   maintenance: { open: number; overdue: number; dueSoon: number };
   incidents: { open: number; highOrCritical: number };
-  finance: { confirmedIncomeMzn: number; confirmedExpenseMzn: number; netMzn: number; unsettledPayments: number };
+  finance: { confirmedIncomeMzn: number; confirmedExpenseMzn: number; netMzn: number; unsettledPayments: number; fuelCostMzn: number; completedMaintenanceCostMzn: number; directOperatingCostMzn: number };
   alerts: FleetHealthAlert[];
 }
 
@@ -106,7 +106,7 @@ export function buildFleetHealthSummary(input: {
     else confirmedExpenseMzn += record.amount;
   }
 
-  const countVehicle = (status: FleetVehicle["status"]) => input.vehicles.filter(v => v.status === status).length;
+  const fuelCostMzn = (input.fuelRecords ?? []).filter(r => !r.is_voided).reduce((sum, r) => sum + r.total_amount, 0);\n  const completedMaintenanceCostMzn = input.maintenanceOrders.filter(o => o.status === "completed").reduce((sum, o) => sum + o.cost_amount, 0);\n\n  const countVehicle = (status: FleetVehicle["status"]) => input.vehicles.filter(v => v.status === status).length;
   const countDriver = (status: FleetDriver["status"]) => input.drivers.filter(d => d.status === status).length;
   const countActivity = (status: FleetActivity["status"]) => input.activities.filter(a => a.status === status).length;
   const openIncidents = input.incidents.filter(i => i.status !== "resolved" && i.status !== "closed");
@@ -125,7 +125,7 @@ export function buildFleetHealthSummary(input: {
     maintenance: { open: maintenanceOpen.length, overdue: maintenanceOverdue, dueSoon: maintenanceDueSoon },
     incidents: { open: openIncidents.length, highOrCritical },
     finance: { confirmedIncomeMzn, confirmedExpenseMzn,
-      netMzn: confirmedIncomeMzn - confirmedExpenseMzn, unsettledPayments },
+      netMzn: confirmedIncomeMzn - confirmedExpenseMzn, unsettledPayments, fuelCostMzn, completedMaintenanceCostMzn, directOperatingCostMzn: fuelCostMzn + completedMaintenanceCostMzn },
     alerts: alerts.sort((a, b) => (a.level === b.level ? a.code.localeCompare(b.code) : a.level === "critical" ? -1 : 1)),
   };
 }
