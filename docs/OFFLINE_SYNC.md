@@ -1,29 +1,44 @@
-# Persistência offline M1
+# Sincronização offline
 
-O módulo `src/storage/offline-queue.ts` fornece uma fila SQLite local, separada por organização.
+O módulo `src/storage/offline-queue.ts` mantém a fila SQLite local, separada por organização. O módulo `src/storage/offline-sync.ts` acrescenta um executor de lote com transporte injectável.
 
-## Garantias implementadas
+## Garantias da fila
 - Chave idempotente impede duplicação local do mesmo comando.
 - Reutilizar uma chave com outra organização, tipo de operação ou payload é rejeitado.
-- Operações ficam associadas à organização e ao tipo de comando.
-- A aquisição, confirmação, registo de falha e recuperação de operações abandonadas exigem o ID da organização e incluem-no na condição SQL.
-- A aquisição usa um UPDATE condicional; apenas uma chamada que altere uma linha considera a operação adquirida.
-- A transição para synced ou failed confirma que a operação estava em processing.
-- Os identificadores das operações são validados como inteiros positivos.
-- O limite de leitura é validado como inteiro positivo e limitado a 200 registos.
-- A recuperação rejeita intervalos nulos, negativos, NaN ou infinitos.
-- O registo de falha exige motivo não vazio e limita o texto guardado a 500 caracteres.
-- Tentativas e último erro ficam registados para diagnóstico.
-- A fila nunca marca uma operação como sincronizada sem confirmação explícita do serviço remoto.
+- Aquisição, confirmação, registo de falha e recuperação incluem o ID da organização na condição SQL.
+- A aquisição é condicional; apenas uma chamada que altere uma linha adquire a operação.
+- A confirmação de sucesso só ocorre depois de o transporte remoto resolver sem erro.
+- IDs, limites, intervalos de recuperação e motivos de falha são validados.
+- A fila não guarda PIN, credenciais, tokens nem dados de cartão.
 
-## Limites desta entrega
-- Não existe ainda sincronizador de rede nem resolução de conflitos.
-- A chave idempotente é globalmente única nesta versão SQLite; colisões entre organizações são rejeitadas.
-- Não existe política de backoff nem limite máximo de tentativas.
-- A fila não deve guardar PIN, credenciais, tokens, nem dados de cartão.
-- O backend continua a validar autorização, subscrição e idempotência. A existência de um comando local não constitui autorização.
-- A política de retenção/limpeza de payloads sincronizados será definida antes da produção.
+## Executor de sincronização
+- Processa um lote limitado (máximo de 50 operações por chamada).
+- Recupera operações que ficaram em processamento há mais de 10 minutos.
+- Envia organização, tipo de operação, payload e chave idempotente ao adaptador remoto.
+- Usa backoff exponencial: 1, 2, 4, 8, 16, 32 e depois 60 minutos.
+- Limita a 8 tentativas; operações esgotadas ficam em estado failed para revisão, não são descartadas.
+- Não processa operações de outra organização.
+- Devolve contagens de sincronizadas, falhadas, ignoradas e tentativas esgotadas.
+
+## Contrato obrigatório do transporte remoto
+O adaptador fornecido pela aplicação deve:
+1. enviar a chave idempotente ao servidor e garantir idempotência também no backend;
+2. validar sessão, membership, permissões e subscrição no servidor;
+3. rejeitar payload inválido e verificar referências pertencentes à mesma organização;
+4. não tratar a organização indicada pelo cliente como prova de autorização;
+5. devolver sucesso apenas após confirmação persistida no servidor;
+6. classificar erros transitórios/permanentes na camada de integração futura.
+
+O executor actual não presume endpoint nem RPC ainda não definidos. O transporte é injectado pelo chamador; a integração com os comandos reais da frota e a política de conflitos por entidade continuam pendentes.
+
+## Limites ainda abertos
+- Não existe adaptador de rede ligado aos formulários/comandos reais da frota.
+- A resolução de conflitos (edição concorrente, registos apagados ou transições incompatíveis) requer regras por tipo de operação.
+- Anexos/documentos precisam de upload separado, metadados idempotentes e políticas de retenção.
+- A fila local usa chave idempotente global e rejeita colisões entre organizações.
+- A limpeza/retensão dos payloads sincronizados será definida antes de produção.
 
 ## Testes
-- Foi acrescentado `src/storage/offline-queue.test.ts` para cobrir entradas inválidas sem abrir a base SQLite.
-- A execução automatizada destes novos testes e do build está pendente no workflow do commit `16a5c9c`.
+- `offline-queue.test.ts`: validação de entradas da fila.
+- `offline-sync.test.ts`: backoff, elegibilidade, envio idempotente, falha de transporte e isolamento por organização.
+- Os testes/build do commit mais recente ainda dependem do CI.
