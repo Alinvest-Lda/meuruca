@@ -563,7 +563,7 @@ export default function FleetScreen() {
         </View>
         <View style={s.row}>
           <View style={s.half}><Text style={s.itemTitle}>{fleetHealth.incidents.open}</Text><Text style={s.itemMeta}>Ocorrências abertas</Text></View>
-          <View style={s.half}><Text style={s.itemTitle}>{money.format(fleetHealth.finance.netMzn)}</Text><Text style={s.itemMeta}>Resultado financeiro do período</Text></View>
+          <View style={s.half}><Text style={s.itemTitle}>{money.format(fleetHealth.finance.netMzn)}</Text><Text style={s.itemMeta}>Resultado financeiro do período</Text>\n          <Text style={s.itemMeta}>Combustível + manutenção concluída: {money.format(fleetHealth.finance.directOperatingCostMzn)}</Text></View>
         </View>
         {fleetHealth.alerts.length ? <>
           <Text style={s.fieldLabel}>Prioridades operacionais ({fleetHealth.alerts.length})</Text>
