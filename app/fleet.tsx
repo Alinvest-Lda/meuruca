@@ -94,7 +94,7 @@ export default function FleetScreen() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
-  const [queueCounts, setQueueCounts] = useState({ pending: 0, processing: 0, synced: 0, failed: 0 });
+  const [queueCounts, setQueueCounts] = useState({ pending: 0, processing: 0, synced: 0, failed: 0, unassigned: 0 });
   const [showAssignmentHistory, setShowAssignmentHistory] = useState(false);
 
   const [registration, setRegistration] = useState("");
@@ -620,6 +620,11 @@ export default function FleetScreen() {
       </View>
 
       {message ? <Text accessibilityRole="alert" style={s.message}>{message}</Text> : null}
+      {queueCounts.unassigned > 0 ? (
+        <Text accessibilityRole="alert" style={s.message}>
+          {queueCounts.unassigned} operação(ões) antiga(s) não têm utilizador de origem. Foram isoladas e não serão sincronizadas automaticamente; exigem revisão manual.
+        </Text>
+      ) : null}
       {(queueCounts.pending + queueCounts.failed + queueCounts.processing) > 0 ? (
         <View style={s.item}>
           <Text style={s.itemTitle}>Sincronização pendente</Text>
