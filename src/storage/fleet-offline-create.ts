@@ -26,11 +26,13 @@ export async function saveFleetCreate(
   client: SupabaseClient,
   input: {
     organizationId: string;
+    actorId: string;
     operation: FleetOfflineCreateOperation;
     payload: Record<string, unknown>;
   },
 ): Promise<FleetCreateSaveResult> {
   if (!input.organizationId.trim()) throw new Error("A organização é obrigatória.");
+  if (!input.actorId.trim()) throw new Error("A identidade do utilizador é obrigatória.");
   const idempotencyKey = newIdempotencyKey();
   try {
     await createSupabaseOfflineSyncTransport(client).send({
@@ -45,6 +47,7 @@ export async function saveFleetCreate(
     await enqueueOfflineOperation({
       idempotencyKey,
       organizationId: input.organizationId,
+      actorId: input.actorId,
       operation: input.operation,
       payload: input.payload,
     });
