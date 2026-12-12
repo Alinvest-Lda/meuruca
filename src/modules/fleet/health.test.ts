@@ -13,7 +13,7 @@ describe("cross-functional fleet health summary", () => {
   it("joins operational, workforce, maintenance, incident and finance signals", () => {
     const result = buildFleetHealthSummary({
       vehicles: [vehicle], drivers: [driver], activities: [activity],
-      maintenanceOrders: [{ ...maintenance, status: "completed", cost_amount: 450 }], incidents: [incident],
+      maintenanceOrders: [maintenance, { ...maintenance, id: "m2", status: "completed", next_service_date: null, cost_amount: 450 }], incidents: [incident],
       financialRecords: [income, expense],
       fuelRecords: [
         { id: "f1", total_amount: 800, is_voided: false } as any,
