@@ -8,6 +8,8 @@ insert into public.organizations(id,name,owner_user_id)
 values ('a1100000-0000-4000-8000-000000000010','Offline Sync Test','a1100000-0000-4000-8000-000000000001');
 set local role service_role;
 select set_config('request.jwt.claim.role','service_role',true);
+insert into public.organization_memberships(organization_id,user_id,role,is_active)
+values ('a1100000-0000-4000-8000-000000000010','a1100000-0000-4000-8000-000000000002','manager',true);
 insert into public.subscription_plans(id,code,name,monthly_price,max_vehicles)
 values ('a1100000-0000-4000-8000-000000000020','sync-test','Sync Test',0,10);
 insert into public.subscriptions(organization_id,plan_id,status,current_period_start,current_period_end)
@@ -41,6 +43,21 @@ begin
  if (select count(*) from public.fleet_vehicles where organization_id='a1100000-0000-4000-8000-000000000010' and registration_number='SYNC-001') <> 1 then
   raise exception 'Idempotent replay created duplicate vehicles';
  end if;
+
+ -- A different active member in the same organization must not read a receipt
+ -- created by the first actor, even when it knows the exact idempotency key.
+ perform set_config('request.jwt.claim.sub','a1100000-0000-4000-8000-000000000002',true);
+ v_rejected := false;
+ begin
+  perform public.sync_fleet_operation(
+   'a1100000-0000-4000-8000-000000000010','vehicle.create',
+   '{"registration_number":"SYNC-001","vehicle_type":"car","ownership_type":"owned"}'::jsonb,
+   'sync-key-0001'
+  );
+ exception when insufficient_privilege then v_rejected := true;
+ end;
+ if not v_rejected then raise exception 'Another organization member read a different actor receipt'; end if;
+ perform set_config('request.jwt.claim.sub','a1100000-0000-4000-8000-000000000001',true);
 
  begin
   perform public.sync_fleet_operation(
