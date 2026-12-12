@@ -91,6 +91,30 @@ begin
     raise exception 'Payload contains unsupported fields' using errcode = '22023';
   end if;
 
+  -- SECURITY DEFINER bypasses row-level filters; explicitly bind every
+  -- referenced fleet entity to the target organization before inserting.
+  if p_operation in ('assignment.create','activity.create','maintenance.create','fuel.create','incident.create') then
+    if not exists (
+      select 1 from public.fleet_vehicles v
+      where v.id = (p_payload->>'vehicle_id')::uuid
+        and v.organization_id = p_organization_id
+    ) then
+      raise exception 'Vehicle does not belong to this organization' using errcode = '42501';
+    end if;
+  end if;
+  if p_operation in ('assignment.create','activity.create','fuel.create','incident.create')
+     and nullif(p_payload->>'driver_id','') is not null then
+    if not exists (
+      select 1 from public.fleet_drivers d
+      where d.id = (p_payload->>'driver_id')::uuid
+        and d.organization_id = p_organization_id
+    ) then
+      raise exception 'Driver does not belong to this organization' using errcode = '42501';
+    end if;
+  elsif p_operation = 'assignment.create' then
+    raise exception 'Driver is required for an assignment' using errcode = '22023';
+  end if;
+
   insert into public.fleet_sync_receipts(
     organization_id,idempotency_key,operation,payload,created_by
   ) values (
