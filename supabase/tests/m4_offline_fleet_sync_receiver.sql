@@ -38,7 +38,7 @@ begin
   'sync-key-0001'
  );
  v_second := public.sync_fleet_operation(
-  'a1100000-0000-4000-8000-000000000010','vehicle.create',
+  'a1100000-0000-4000-8000-000000000010','a1100000-0000-4000-8000-000000000001','vehicle.create',
   '{"registration_number":"SYNC-001","vehicle_type":"car","ownership_type":"owned"}'::jsonb,
   'sync-key-0001'
  );
