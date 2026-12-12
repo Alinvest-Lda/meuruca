@@ -102,39 +102,49 @@ export async function getPendingOfflineOperations<T = unknown>(
  * Atomically claims an operation for one synchronizer.
  * False means it was already claimed or is no longer eligible.
  */
-export async function markOfflineOperationProcessing(id: number): Promise<boolean> {
+export async function markOfflineOperationProcessing(id: number, organizationId: string): Promise<boolean> {
+  if (!Number.isSafeInteger(id) || id <= 0 || !organizationId.trim()) {
+    throw new Error("A operação e a organização são obrigatórias para iniciar a sincronização.");
+  }
   const db = await database();
   const result = await db.runAsync(
-    "UPDATE offline_operations SET status = 'processing', attempts = attempts + 1, updated_at = ?, last_error = NULL WHERE id = ? AND status IN ('pending','failed')",
-    new Date().toISOString(), id,
+    "UPDATE offline_operations SET status = 'processing', attempts = attempts + 1, updated_at = ?, last_error = NULL WHERE id = ? AND organization_id = ? AND status IN ('pending','failed')",
+    new Date().toISOString(), id, organizationId,
   );
   return result.changes === 1;
 }
 
-export async function markOfflineOperationSynced(id: number): Promise<boolean> {
+export async function markOfflineOperationSynced(id: number, organizationId: string): Promise<boolean> {
+  if (!Number.isSafeInteger(id) || id <= 0 || !organizationId.trim()) {
+    throw new Error("A operação e a organização são obrigatórias para confirmar a sincronização.");
+  }
   const db = await database();
   const result = await db.runAsync(
-    "UPDATE offline_operations SET status = 'synced', updated_at = ?, last_error = NULL WHERE id = ? AND status = 'processing'",
-    new Date().toISOString(), id,
+    "UPDATE offline_operations SET status = 'synced', updated_at = ?, last_error = NULL WHERE id = ? AND organization_id = ? AND status = 'processing'",
+    new Date().toISOString(), id, organizationId,
   );
   return result.changes === 1;
 }
 
-export async function markOfflineOperationFailed(id: number, reason: string): Promise<boolean> {
+export async function markOfflineOperationFailed(id: number, organizationId: string, reason: string): Promise<boolean> {
+  if (!Number.isSafeInteger(id) || id <= 0 || !organizationId.trim()) {
+    throw new Error("A operação e a organização são obrigatórias para registar a falha.");
+  }
   const db = await database();
   const result = await db.runAsync(
-    "UPDATE offline_operations SET status = 'failed', updated_at = ?, last_error = ? WHERE id = ? AND status = 'processing'",
-    new Date().toISOString(), reason.slice(0, 500), id,
+    "UPDATE offline_operations SET status = 'failed', updated_at = ?, last_error = ? WHERE id = ? AND organization_id = ? AND status = 'processing'",
+    new Date().toISOString(), reason.slice(0, 500), id, organizationId,
   );
   return result.changes === 1;
 }
 
-export async function resetStaleProcessingOperations(olderThanMinutes = 10): Promise<number> {
+export async function resetStaleProcessingOperations(organizationId: string, olderThanMinutes = 10): Promise<number> {
+  if (!organizationId.trim()) throw new Error("A organização é obrigatória para recuperar operações offline.");
   const db = await database();
   const cutoff = new Date(Date.now() - Math.max(1, olderThanMinutes) * 60_000).toISOString();
   const result = await db.runAsync(
-    "UPDATE offline_operations SET status = 'pending', updated_at = ? WHERE status = 'processing' AND updated_at < ?",
-    new Date().toISOString(), cutoff,
+    "UPDATE offline_operations SET status = 'pending', updated_at = ? WHERE organization_id = ? AND status = 'processing' AND updated_at < ?",
+    new Date().toISOString(), organizationId, cutoff,
   );
   return result.changes;
 }
