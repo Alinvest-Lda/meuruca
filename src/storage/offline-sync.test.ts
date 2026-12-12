@@ -104,7 +104,7 @@ describe("synchronizeOfflineQueue", () => {
     queue.get.mockResolvedValue([]);
     const send = jest.fn();
 
-    const result = await synchronizeOfflineQueue("org-a", { send });
+    const result = await synchronizeOfflineQueue("org-a", "user-a", { send });
 
     expect(queue.get).toHaveBeenCalledWith("org-a", "user-a", 80);
     expect(send).not.toHaveBeenCalled();
