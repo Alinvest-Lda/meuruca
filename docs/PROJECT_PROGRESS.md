@@ -2,66 +2,83 @@
 
 **Actualizado:** 12 de Dezembro de 2026  
 **Branch de desenvolvimento:** `feature/M2-operations`  
-**Commit mais recente nesta actualização:** `4c6e25a48a9b6155753f3add82ad8f621b1fd41e`  
-**Política:** sem integração na `main` e sem publicação, conforme orientação actual.
+**Política:** sem integração na `main`, sem publicação e sem migrations na base principal, conforme orientação actual.
 
 ## Progresso global
 
-**40% de execução ponderada.** O total considera os três milestones de entrega funcional, para evitar contar duas vezes a mesma implementação: M2 (40% do esforço funcional), M3 (35%) e M4 (25%). M1 é o marco final de validação integrada e é apresentado separadamente, não somado de novo ao total.
+**41% de execução funcional ponderada.** O total considera apenas os milestones de entrega funcional: M2 (40%), M3 (35%) e M4 (25%). M1 é o marco final de validação integrada e é apresentado separadamente para evitar dupla contagem.
 
 | Milestone | Peso no total funcional | Progresso estimado | Contributo |
 |---|---:|---:|---:|
-| M2 — Operações e gestão da frota | 40% | 72% | 28,8% |
+| M2 — Operações e gestão da frota | 40% | 75% | 30,0% |
 | M3 — Gestão financeira, contratos e pagamentos | 35% | 22% | 7,7% |
-| M4 — Sincronização, automação e inteligência | 25% | 12% | 3,0% |
-| **Total funcional** | **100%** |  | **39,5% ≈ 40%** |
-| M1 — Fecho integrado (marco final, não aditivo) | — | **45%** | Validação transversal |
+| M4 — Sincronização, automação e inteligência | 25% | 15% | 3,8% |
+| **Total funcional** | **100%** |  | **41,5% ≈ 41%** |
+| M1 — Fecho integrado (marco final, não aditivo) | — | **52%** | Validação transversal |
 
-As percentagens são estimativas ponderadas por critérios de aceitação e evidência disponível. Código implementado sem execução/teste real recebe progresso parcial, não 100%.
+As percentagens são estimativas baseadas em critérios de aceitação e evidência disponível. Código sem execução ou teste real recebe progresso parcial.
 
-## M2 — 72%
+## M2 — 75%
 
-| Critério | Peso | Progresso do critério | Contributo |
-|---|---:|---:|---:|
-| Cadastro e ciclo de vida de viaturas/motoristas | 15% | 95% | 14,3% |
-| Afectações e histórico | 15% | 90% | 13,5% |
-| Actividades operacionais | 20% | 85% | 17,0% |
-| Manutenção, combustível e incidentes | 15% | 75% | 11,3% |
-| Receitas e despesas operacionais | 15% | 55% | 8,3% |
-| Relatórios operacionais | 10% | 55% | 5,5% |
-| RLS, testes integrados e evidências M2 | 10% | 20% | 2,0% |
-| **Total** | **100%** |  | **71,9% ≈ 72%** |
+Implementado no ramo:
+- Gestão e histórico de viaturas, motoristas e afectações.
+- Actividades planeadas/em curso, conclusão e cancelamento auditável.
+- Ordens de manutenção, abastecimentos, correcções append-only e incidentes com transições controladas.
+- Fechos diários persistidos, reabertura auditada e histórico.
+- Autenticação alternativa por telefone/OTP no cliente e sincronização do telefone no perfil.
+- Painel de saúde da frota, alertas operacionais e indicadores de custos directos.
 
-Implementado no ramo: gestão e histórico de viaturas/motoristas/afectações; actividades planeadas e em curso; manutenção; abastecimentos e correcções auditáveis; incidentes; fechos diários; autenticação por telefone no cliente; painel integrado de saúde da frota e custos operacionais. Ainda faltam validação SQL/RLS em base descartável, teste real de SMS, anexos binários, calendário operacional mais completo, relatórios exportáveis e validação em dispositivos Android.
+A cadeia completa de migrations e os testes SQL/RLS disponíveis foram executados com sucesso em base Supabase descartável no workflow #537. Permanecem: teste real de SMS, validação em dispositivos Android, anexos binários e Storage, calendário operacional mais completo, relatórios exportáveis e validação funcional ponta a ponta.
 
 ## M3 — 22%
 
-Existe fundação de ledger de dupla entrada, contas e mapeamentos por finalidade, modelo de pagamentos com idempotência, eventos do provedor, reconciliação, estornos compensatórios e gate de subscrição. O módulo financeiro da frota já associa receitas/despesas a viatura, motorista e actividade. O progresso permanece limitado porque faltam experiência financeira completa na app, contratos/reservas/comprovativos/recibos, fluxos completos de remunerações e fornecedores, adaptador real M-Pesa validado e testes integrados executados. Não há autorização para activar cobranças ou desembolsos reais.
+Existe fundação de ledger de dupla entrada, contas e mapeamentos por finalidade, pagamentos idempotentes, eventos do provedor, reconciliação, estornos compensatórios e gate de subscrição. O módulo de frota associa receitas e despesas a viatura, motorista e actividade.
 
-## M4 — 12%
+Faltam a experiência financeira completa na app, contratos/reservas/comprovativos/recibos, fluxos completos de remunerações e fornecedores, adaptador M-Pesa real validado e testes integrados. Não há autorização para activar cobranças ou desembolsos reais.
 
-Existe uma fila local SQLite com idempotência, isolamento por organização, aquisição condicional, estados, recuperação de operações abandonadas e contagem da fila. Ainda não existe sincronizador de rede completo, resolução de conflitos, backoff, anexos/documentos, notificações/automação, relatórios avançados completos, monitorização operacional nem validação em dispositivos representativos.
+## M4 — 15%
 
-## M1 — 45% (fecho integrado)
+Existe fila SQLite local com idempotência, isolamento por organização, aquisição condicional, transições de estado, recuperação de operações abandonadas e contagem por estado. Foram acrescentadas validações de identificadores, limites de leitura, intervalos de recuperação e motivos de falha, com testes unitários novos ainda à espera de CI.
 
-A fundação de identidade, organizações, memberships, RLS, ledger, pagamentos e subscrições está implementada e as migrations M1 foram reconciliadas com o histórico da base principal. O marco continua aberto porque falta validar de ponta a ponta a cadeia de migrations e os testes SQL/RLS em ambiente descartável, fechar os testes de integração, rever segurança/dependências, testar os fluxos em Android e obter evidência reproduzível de release. A validação final só pode ser considerada concluída depois de M2, M3 e M4 cumprirem os seus critérios.
+Ainda faltam sincronizador de rede completo, backoff e política de tentativas, resolução de conflitos, anexos/documentos, notificações/automação, monitorização operacional e relatórios avançados.
 
-## Validação técnica mais recente
+## M1 — 52% (fecho integrado)
 
-- Commit `41b67fb`: TypeScript passou; Jest falhou num cenário de teste que marcava a manutenção como concluída e simultaneamente esperava o alerta de manutenção a vencer.
-- Commit `6a035a6`: corrigiu o cenário de teste, separando manutenção planeada de manutenção concluída.
-- Commit `ead57cf`: normalizou o cálculo de datas dos alertas para o fuso `Africa/Maputo`, evitando alertas incorrectos perto da meia-noite UTC.
-- Commit `4c6e25a`: acrescentou teste de regressão para a fronteira de data local de Maputo.
-- O workflow #526, iniciado para o commit `6a035a6`, estava em execução na última consulta. Ainda não há resultado de CI para o commit mais recente `4c6e25a`; portanto, a correcção e o teste novo aguardam confirmação automatizada.
-- O workflow de base de dados em ambiente descartável ainda não tinha concluído a cadeia de migrations e os smoke/security tests na última consulta.
+A fundação de identidade, organizações, memberships, RLS, ledger, pagamentos e subscrições está implementada. O workflow #537 confirmou:
+- instalação de dependências;
+- TypeScript;
+- testes Jest;
+- build Web;
+- arranque de Supabase local descartável;
+- aplicação da cadeia completa de migrations;
+- smoke tests SQL e testes de segurança/RLS.
 
-## Bloqueios que impedem o fecho
+Continuam pendentes teste real de OTP SMS, validação em Android, revisão final de segurança/dependências/configuração e checklist de release. A validação final só pode ser fechada depois de M2, M3 e M4 cumprirem os seus critérios.
 
-1. CI verde no commit actual: TypeScript, Jest e build Web.
-2. Execução bem-sucedida da cadeia completa de migrations e testes SQL/RLS em base descartável.
-3. Teste real de OTP SMS depois de configurar Phone provider e fornecedor SMS.
-4. Completar os fluxos M2 e validar em Android.
-5. Completar M3 e M4, com reconciliação e sincronização verificadas.
-6. Revisão de segurança, dependências, configuração e checklist de release M1.
+## Últimas intervenções e evidência
 
-**Estado de release:** branch de trabalho apenas; PR #3 permanece Draft; `main` não foi alterada; não foi efectuado deploy nem aplicada qualquer migration nova à base principal nesta intervenção.
+- `ead57cf`: datas dos alertas calculadas no fuso `Africa/Maputo`.
+- `4c6e25a`: teste de regressão para fronteira de data local de Maputo.
+- `f1ac5c0`: transições da fila offline protegidas por organização.
+- `c54473e`: documentação das transições da fila offline por organização.
+- Workflow #537, commit `c54473e`: TypeScript, Jest, build Web, migrations completas e testes SQL/smoke/security concluídos com sucesso.
+- `f182f9b`: validação de entradas da fila offline — IDs, limites, intervalos e motivos de falha.
+- `16a5c9c`: testes unitários para entradas inválidas da fila offline. O workflow #540 está pendente de execução/resultado no momento desta actualização.
+- O ramo permanece em `feature/M2-operations`; PR #3 continua Draft. A `main` não foi alterada e não foi efectuado deploy.
+
+## Bloqueios prioritários
+
+1. Confirmar CI verde no commit com os novos testes da fila offline.
+2. Completar sincronizador de rede, retries/backoff, resolução de conflitos e anexos.
+3. Fechar relatórios e validações funcionais de M2.
+4. Completar os fluxos de contratos, comprovativos e gestão financeira de M3.
+5. Testar OTP SMS com fornecedor configurado e executar testes em Android.
+6. Fazer revisão final de segurança e checklist integrado M1.
+
+## Regras de operação
+
+- Não iniciar cobranças ou desembolsos reais sem validação e autorização explícita.
+- Não substituir lançamentos contabilísticos por simples registos operacionais.
+- Nunca eliminar movimentos financeiros; usar anulação auditável ou estorno conforme a origem.
+- Não permitir que o cliente escolha livremente o papel de acesso.
+- Não aplicar migrations à base Supabase principal, integrar na `main` ou publicar sem autorização expressa.
