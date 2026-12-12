@@ -33,6 +33,11 @@ export async function saveFleetCreate(
 ): Promise<FleetCreateSaveResult> {
   if (!input.organizationId.trim()) throw new Error("A organização é obrigatória.");
   if (!input.actorId.trim()) throw new Error("A identidade do utilizador é obrigatória.");
+  const { data: authData, error: authError } = await client.auth.getUser();
+  if (authError) throw authError;
+  if (!authData.user || authData.user.id !== input.actorId) {
+    throw new Error("A sessão mudou. Actualize a página antes de guardar a operação.");
+  }
   const idempotencyKey = newIdempotencyKey();
   try {
     await createSupabaseOfflineSyncTransport(client).send({
