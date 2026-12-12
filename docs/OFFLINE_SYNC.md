@@ -6,7 +6,7 @@ O módulo `src/storage/offline-queue.ts` mantém a fila SQLite local, separada p
 - Chave idempotente impede duplicação local do mesmo comando.
 - Reutilizar uma chave com outra organização, utilizador, tipo de operação ou payload é rejeitado.
 - Cada operação guarda o ID do utilizador autenticado no momento da criação; consulta, aquisição, confirmação, falha e recuperação filtram por organização e utilizador.
-- A sincronização ignora qualquer registo cujo utilizador de origem não corresponda à sessão activa.
+- A sincronização ignora qualquer registo cujo utilizador de origem não corresponda à sessão activa e o adaptador volta a validar a identidade imediatamente antes de cada RPC, protegendo também contra troca de conta durante um lote.
 - Filas de versões antigas sem `actor_id` são isoladas em `failed`, ficam visíveis como pendência de revisão manual e nunca são atribuídas automaticamente ao utilizador actual.
 - Aquisição, confirmação, registo de falha e recuperação incluem o ID da organização na condição SQL.
 - A aquisição é condicional; apenas uma chamada que altere uma linha adquire a operação.
