@@ -99,7 +99,7 @@ export async function getPendingOfflineOperations<T = unknown>(
   }
   const db = await database();
   const rows = await db.getAllAsync<OfflineOperationRow>(
-    "SELECT * FROM offline_operations WHERE organization_id = ? AND status IN ('pending','failed') ORDER BY created_at LIMIT ?",
+    "SELECT * FROM offline_operations WHERE organization_id = ? AND status IN ('pending','failed') ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END, created_at, updated_at LIMIT ?",
     organizationId, Math.min(limit, 200),
   );
   return rows.map((row) => mapRow<T>(row));
