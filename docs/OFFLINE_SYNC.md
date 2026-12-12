@@ -1,10 +1,13 @@
 # Sincronização offline
 
-O módulo `src/storage/offline-queue.ts` mantém a fila SQLite local, separada por organização. O módulo `src/storage/offline-sync.ts` acrescenta um executor de lote com transporte injectável.
+O módulo `src/storage/offline-queue.ts` mantém a fila SQLite local, separada por organização e pelo utilizador que criou cada operação. O módulo `src/storage/offline-sync.ts` acrescenta um executor de lote com transporte injectável.
 
 ## Garantias da fila
 - Chave idempotente impede duplicação local do mesmo comando.
-- Reutilizar uma chave com outra organização, tipo de operação ou payload é rejeitado.
+- Reutilizar uma chave com outra organização, utilizador, tipo de operação ou payload é rejeitado.
+- Cada operação guarda o ID do utilizador autenticado no momento da criação; consulta, aquisição, confirmação, falha e recuperação filtram por organização e utilizador.
+- A sincronização ignora qualquer registo cujo utilizador de origem não corresponda à sessão activa.
+- Filas de versões antigas sem `actor_id` são isoladas em `failed`, ficam visíveis como pendência de revisão manual e nunca são atribuídas automaticamente ao utilizador actual.
 - Aquisição, confirmação, registo de falha e recuperação incluem o ID da organização na condição SQL.
 - A aquisição é condicional; apenas uma chamada que altere uma linha adquire a operação.
 - A confirmação de sucesso só ocorre depois de o transporte remoto resolver sem erro.
@@ -19,7 +22,7 @@ O módulo `src/storage/offline-queue.ts` mantém a fila SQLite local, separada p
 - Envia organização, tipo de operação, payload e chave idempotente ao adaptador remoto.
 - Usa backoff exponencial: 1, 2, 4, 8, 16, 32 e depois 60 minutos.
 - Limita a 8 tentativas; operações esgotadas ficam em estado failed para revisão, não são descartadas.
-- Não processa operações de outra organização.
+- Não processa operações de outra organização nem de outro utilizador.
 - Devolve contagens de sincronizadas, falhadas, ignoradas e tentativas esgotadas.
 
 ## Contrato obrigatório do transporte remoto
@@ -41,6 +44,6 @@ O executor actual não presume endpoint nem RPC ainda não definidos. O transpor
 - A limpeza/retensão dos payloads sincronizados será definida antes de produção.
 
 ## Testes
-- `offline-queue.test.ts`: validação de entradas da fila.
-- `offline-sync.test.ts`: backoff, elegibilidade, envio idempotente, falha de transporte, isolamento por organização e prevenção de starvation por retries adiados.
-- O workflow #558 confirmou TypeScript, Jest, build Web e validação SQL/RLS no commit `0b0c07f`. A nova correcção de starvation e o respectivo teste de regressão foram adicionados depois desse workflow e aguardam nova execução do CI.
+- `offline-queue.test.ts`: validação de entradas e obrigatoriedade da identidade do utilizador.
+- `offline-sync.test.ts`: backoff, elegibilidade, envio idempotente, falha de transporte, isolamento por organização/utilizador e prevenção de starvation por retries adiados.
+- O CI mais recente confirmou TypeScript, Jest (67 testes) e migrações/segurança SQL; o build Web falhou porque o Metro não tratava o ficheiro WASM do Expo SQLite como asset. Foi acrescentada configuração Metro para WASM e cabeçalhos COOP/COEP; a nova execução do CI ainda está pendente.
