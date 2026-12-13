@@ -269,9 +269,11 @@ export default function FleetScreen() {
 
   const changeIncidentStatus = (incidentId: string, status: "investigating" | "resolved" | "closed") => runSave(async () => {
     if (!supabase || !organizationId) throw new Error("A sessão ou organização não está disponível.");
+    const current = incidents.find((item) => item.id === incidentId);
+    if (!current) throw new Error("A ocorrência seleccionada já não existe.");
     await updateFleetIncidentStatus(supabase, {
-      organizationId, incidentId, status,
-      resolutionNotes: incidentResolutionById[incidentId] || incidents.find((item) => item.id === incidentId)?.resolution_notes || "",
+      organizationId, incidentId, expectedUpdatedAt: current.updated_at, status,
+      resolutionNotes: incidentResolutionById[incidentId] || current.resolution_notes || "",
     });
     setIncidentResolutionById((current) => ({ ...current, [incidentId]: "" }));
   }, status === "investigating" ? "Ocorrência em investigação." : status === "resolved" ? "Ocorrência resolvida." : "Ocorrência encerrada.");
@@ -440,7 +442,11 @@ export default function FleetScreen() {
 
   const changeMaintenanceStatus = (orderId: string, status: FleetMaintenanceOrder["status"]) => runSave(async () => {
     if (!supabase || !organizationId) throw new Error("A sessão ou organização não está disponível.");
-    await updateFleetMaintenanceStatus(supabase, { organizationId, orderId, status });
+    const current = maintenanceOrders.find((item) => item.id === orderId);
+    if (!current) throw new Error("A ordem de manutenção seleccionada já não existe.");
+    await updateFleetMaintenanceStatus(supabase, {
+      organizationId, orderId, expectedUpdatedAt: current.updated_at, status,
+    });
   }, status === "completed" ? "Manutenção concluída." : status === "in_progress" ? "Manutenção iniciada." : "Ordem actualizada.");
 
   const saveFuelRecord = () => runSave(async () => {
