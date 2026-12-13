@@ -220,3 +220,30 @@ create policy fleet_documents_storage_insert on storage.objects
     and coalesce((metadata->>'size')::bigint,0) between 1 and 15728640
     and metadata->>'mimetype' in ('application/pdf','image/jpeg','image/png','image/webp')
   );
+
+create policy fleet_documents_storage_retry on storage.objects
+  for update to authenticated
+  using (
+    bucket_id = 'fleet-documents'
+    and exists (
+      select 1 from public.fleet_documents d
+      where d.storage_path = storage.objects.name
+        and d.uploaded_by = auth.uid()
+        and d.upload_status = 'pending'
+        and private.has_fleet_app_access(d.organization_id)
+        and private.has_org_role(d.organization_id,array['owner','admin','manager']::public.organization_role[])
+    )
+  )
+  with check (
+    bucket_id = 'fleet-documents'
+    and exists (
+      select 1 from public.fleet_documents d
+      where d.storage_path = storage.objects.name
+        and d.uploaded_by = auth.uid()
+        and d.upload_status = 'pending'
+        and private.has_fleet_app_access(d.organization_id)
+        and private.has_org_role(d.organization_id,array['owner','admin','manager']::public.organization_role[])
+    )
+    and coalesce((metadata->>'size')::bigint,0) between 1 and 15728640
+    and metadata->>'mimetype' in ('application/pdf','image/jpeg','image/png','image/webp')
+  );
