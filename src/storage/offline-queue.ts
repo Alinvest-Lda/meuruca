@@ -154,6 +154,19 @@ export async function markOfflineOperationSynced(id: number, organizationId: str
   return result.changes === 1;
 }
 
+export async function markOfflineOperationRejected(id: number, organizationId: string, actorId: string, reason: string): Promise<boolean> {
+  if (!Number.isSafeInteger(id) || id <= 0) throw new Error("O identificador da operação deve ser um inteiro positivo.");
+  requireOrganizationId(organizationId, "registar uma rejeição");
+  requireActorId(actorId, "registar uma rejeição");
+  if (typeof reason !== "string" || !reason.trim()) throw new Error("É necessário indicar o motivo da rejeição.");
+  const db = await database();
+  const result = await db.runAsync(
+    "UPDATE offline_operations SET status = 'failed', attempts = 8, updated_at = ?, last_error = ? WHERE id = ? AND organization_id = ? AND actor_id = ? AND status = 'processing'",
+    new Date().toISOString(), reason.trim().slice(0, 500), id, organizationId, actorId,
+  );
+  return result.changes === 1;
+}
+
 export async function markOfflineOperationFailed(id: number, organizationId: string, actorId: string, reason: string): Promise<boolean> {
   if (!Number.isSafeInteger(id) || id <= 0) {
     throw new Error("O identificador da operação deve ser um inteiro positivo.");
