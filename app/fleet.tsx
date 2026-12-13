@@ -280,7 +280,13 @@ export default function FleetScreen() {
     if (picked.canceled) return "Selecção de ficheiro cancelada.";
     const asset = picked.assets?.[0];
     if (!asset) throw new Error("Não foi possível obter o ficheiro seleccionado.");
-    const created = await createFleetDocument(supabase, { organizationId, entityType: documentEntityType, entityId: documentEntityId, documentType, documentNumber, issuedOn: documentIssuedOn, expiresOn: documentExpiresOn, notes: documentNotes, file: { uri: asset.uri, name: asset.name, mimeType: asset.mimeType, size: asset.size } });
+    let created: FleetDocument;
+    try {
+      created = await createFleetDocument(supabase, { organizationId, entityType: documentEntityType, entityId: documentEntityId, documentType, documentNumber, issuedOn: documentIssuedOn, expiresOn: documentExpiresOn, notes: documentNotes, file: { uri: asset.uri, name: asset.name, mimeType: asset.mimeType, size: asset.size } });
+    } catch (error) {
+      try { setFleetDocuments(await listFleetDocuments(supabase, organizationId)); } catch { /* Preserve the original upload error. */ }
+      throw error;
+    }
     setDocumentNumber(""); setDocumentIssuedOn(""); setDocumentExpiresOn(""); setDocumentNotes("");
     let refreshMessage = "";
     try { setFleetDocuments(await listFleetDocuments(supabase, organizationId)); } catch { refreshMessage = " Actualize a lista para confirmar os metadados."; }
