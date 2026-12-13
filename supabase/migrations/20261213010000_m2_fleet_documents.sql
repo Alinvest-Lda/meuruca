@@ -155,7 +155,7 @@ begin
   end if;
   raise exception 'Fleet document metadata is immutable; upload a replacement instead';
 end;
-$;
+$$;
 revoke all on function public.prevent_fleet_document_mutation() from public,anon,authenticated;
 create trigger fleet_documents_immutable
   before update or delete on public.fleet_documents
