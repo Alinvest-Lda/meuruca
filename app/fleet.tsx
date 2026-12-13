@@ -307,7 +307,7 @@ export default function FleetScreen() {
     if (authError) throw authError;
     if (!authData.session?.user || authData.session.user.id !== userId) throw new Error("A sessão mudou. Actualize a página antes de sincronizar.");
     const result = await synchronizeOfflineQueue(organizationId, userId, createSupabaseOfflineSyncTransport(supabase, userId));
-    return `Sincronização concluída: ${result.synced} enviadas, ${result.failed} com falha, ${result.skipped} adiadas.`;
+    return `Sincronização concluída: ${result.synced} enviadas, ${result.failed} com falha temporária, ${result.rejected} rejeitadas para revisão, ${result.skipped} adiadas.`;
   }, "Sincronização concluída.");
 
   const saveVehicle = () => runSave(async () => {
