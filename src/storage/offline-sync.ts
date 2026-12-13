@@ -1,6 +1,7 @@
 import {
   getPendingOfflineOperations,
   markOfflineOperationFailed,
+  markOfflineOperationRejected,
   markOfflineOperationProcessing,
   markOfflineOperationSynced,
   resetStaleProcessingOperations,
@@ -24,8 +25,16 @@ export interface OfflineSyncResult {
   scanned: number;
   synced: number;
   failed: number;
+  rejected: number;
   skipped: number;
   exhausted: number;
+}
+
+export class OfflineSyncPermanentError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "OfflineSyncPermanentError";
+  }
 }
 
 export function retryDelayMinutes(attempt: number): number {
@@ -72,7 +81,7 @@ export async function synchronizeOfflineQueue(
   await resetStaleProcessingOperations(organizationId, actorId);
   const candidates = await getPendingOfflineOperations(organizationId, actorId, Math.min(200, batchSize * 4));
   const result: OfflineSyncResult = {
-    scanned: candidates.length, synced: 0, failed: 0, skipped: 0, exhausted: 0,
+    scanned: candidates.length, synced: 0, failed: 0, rejected: 0, skipped: 0, exhausted: 0,
   };
 
   for (const operation of candidates) {
@@ -106,9 +115,15 @@ export async function synchronizeOfflineQueue(
       else result.skipped += 1;
     } catch (error) {
       const reason = error instanceof Error ? error.message : "Falha desconhecida no envio.";
-      const recorded = await markOfflineOperationFailed(operation.id, organizationId, actorId, reason);
-      if (recorded) result.failed += 1;
-      else result.skipped += 1;
+      if (error instanceof OfflineSyncPermanentError) {
+        const recorded = await markOfflineOperationRejected(operation.id, organizationId, actorId, reason);
+        if (recorded) result.rejected += 1;
+        else result.skipped += 1;
+      } else {
+        const recorded = await markOfflineOperationFailed(operation.id, organizationId, actorId, reason);
+        if (recorded) result.failed += 1;
+        else result.skipped += 1;
+      }
     }
   }
   return result;
