@@ -365,8 +365,11 @@ export default function FleetScreen() {
 
   const saveDriverChanges = () => runSave(async () => {
     if (!supabase || !organizationId || !selectedDriverId) throw new Error("Seleccione um motorista.");
+    const current = drivers.find((item) => item.id === selectedDriverId);
+    if (!current) throw new Error("O motorista seleccionado já não existe.");
     await updateFleetDriver(supabase, {
-      organizationId, driverId: selectedDriverId, fullName: editDriverName,
+      organizationId, driverId: selectedDriverId, expectedUpdatedAt: current.updated_at,
+      fullName: editDriverName,
       phone: editDriverPhone, licenceNumber: editDriverLicence,
       licenceExpiry: editDriverExpiry || null, notes: editDriverNotes, status: editDriverStatus,
     });
