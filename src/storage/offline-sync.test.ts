@@ -10,8 +10,8 @@ import {
   isRetryDue,
   retryDelayMinutes,
   synchronizeOfflineQueue,
-  OfflineSyncPermanentError,
 } from "./offline-sync";
+import { OfflineSyncPermanentError } from "./offline-sync-error";
 
 jest.mock("./offline-queue", () => ({
   getPendingOfflineOperations: jest.fn(),
