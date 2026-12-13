@@ -617,7 +617,7 @@ export async function updateFleetIncidentStatus(
 export async function updateFleetVehicle(
   client: SupabaseClient,
   input: {
-    organizationId: string; vehicleId: string; registrationNumber: string;
+    organizationId: string; vehicleId: string; expectedUpdatedAt: string; registrationNumber: string;
     make?: string; model?: string; manufactureYear?: number | null;
     vehicleType: FleetVehicleType; ownershipType: FleetOwnershipType;
     notes?: string; status: FleetVehicleStatus;
@@ -635,9 +635,17 @@ export async function updateFleetVehicle(
     notes: input.notes?.trim() || null,
     status: input.status,
   }).eq("id", input.vehicleId).eq("organization_id", input.organizationId)
+    .eq("updated_at", input.expectedUpdatedAt)
     .select("id").maybeSingle();
   throwIfError(error);
-  if (!data) throw new Error("A viatura não está disponível para actualização.");
+  if (!data) {
+    const { data: latest, error: latestError } = await client.from("fleet_vehicles")
+      .select("id,updated_at").eq("id", input.vehicleId)
+      .eq("organization_id", input.organizationId).maybeSingle();
+    throwIfError(latestError);
+    if (latest) throw new Error("Conflito de edição: esta viatura foi alterada por outro utilizador. Actualize a lista, reveja os dados mais recentes e reaplique a sua alteração.");
+    throw new Error("A viatura não está disponível para actualização.");
+  }
 }
 
 export async function updateFleetDriver(
