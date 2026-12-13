@@ -94,7 +94,7 @@ export default function FleetScreen() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
-  const [queueCounts, setQueueCounts] = useState({ pending: 0, processing: 0, synced: 0, failed: 0, unassigned: 0 });
+  const [queueCounts, setQueueCounts] = useState({ pending: 0, processing: 0, synced: 0, failed: 0, rejected: 0, unassigned: 0 });
   const [showAssignmentHistory, setShowAssignmentHistory] = useState(false);
 
   const [registration, setRegistration] = useState("");
@@ -644,10 +644,15 @@ export default function FleetScreen() {
           {queueCounts.unassigned} operação(ões) antiga(s) não têm utilizador de origem. Foram isoladas e não serão sincronizadas automaticamente; exigem revisão manual.
         </Text>
       ) : null}
-      {(queueCounts.pending + queueCounts.failed + queueCounts.processing) > 0 ? (
+      {queueCounts.rejected > 0 ? (
+        <Text accessibilityRole="alert" style={s.message}>
+          {queueCounts.rejected} operação(ões) foram rejeitadas pelo servidor e não serão reenviadas automaticamente. Verifique os dados e as permissões antes de as voltar a registar.
+        </Text>
+      ) : null}
+      {(queueCounts.pending + queueCounts.failed + queueCounts.processing + queueCounts.rejected) > 0 ? (
         <View style={s.item}>
           <Text style={s.itemTitle}>Sincronização pendente</Text>
-          <Text style={s.itemMeta}>{queueCounts.pending} por enviar · {queueCounts.failed} com falha · {queueCounts.processing} em processamento</Text>
+          <Text style={s.itemMeta}>{queueCounts.pending} por enviar · {queueCounts.failed} com falha temporária · {queueCounts.rejected} rejeitadas para revisão · {queueCounts.processing} em processamento</Text>
           <Pressable style={s.primary} onPress={synchronizePendingOperations} disabled={saving}>
             <Text style={s.primaryText}>Sincronizar agora</Text>
           </Pressable>
