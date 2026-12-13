@@ -42,6 +42,15 @@ describe("Supabase offline sync transport", () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
+  it("classifies permanent authorization errors for manual review", async () => {
+    const rpc = jest.fn().mockResolvedValue({ data: null, error: { code: "42501", message: "Sem autorização" } });
+    const transport = createSupabaseOfflineSyncTransport(makeClient(rpc) as never, "user-a");
+    await expect(transport.send({
+      organizationId: "org-1", operation: "fuel.create",
+      payload: {}, idempotencyKey: "offline-key-0006",
+    })).rejects.toMatchObject({ name: "OfflineSyncPermanentError", message: "Sem autorização" });
+  });
+
   it("does not acknowledge a response without a persisted record identifier", async () => {
     const rpc = jest.fn().mockResolvedValue({ data: { accepted: true }, error: null });
     const transport = createSupabaseOfflineSyncTransport(makeClient(rpc) as never, "user-a");
