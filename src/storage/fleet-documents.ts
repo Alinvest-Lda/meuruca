@@ -129,7 +129,6 @@ export async function createFleetDocument(
   if (!auth.user) throw new Error("A sessão expirou. Inicie sessão novamente.");
 
   const id = createId();
-  const entityColumn = input.entityType === "vehicle" ? "vehicle_id" : "driver_id";
   const storagePath = `${input.organizationId}/${input.entityType}/${input.entityId}/${id}/${fileName}`;
   const row = {
     id,
