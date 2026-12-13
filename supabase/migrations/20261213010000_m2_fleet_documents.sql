@@ -34,6 +34,7 @@ create table public.fleet_documents (
   replaces_document_id uuid references public.fleet_documents(id) on delete restrict,
   uploaded_by uuid not null default auth.uid() references auth.users(id),
   uploaded_at timestamptz not null default now(),
+  upload_status text not null default 'pending' check (upload_status in ('pending','available')),
   check (
     (entity_type = 'vehicle' and vehicle_id is not null and driver_id is null)
     or (entity_type = 'driver' and driver_id is not null and vehicle_id is null)
@@ -122,19 +123,46 @@ create trigger fleet_document_validate
 create or replace function public.prevent_fleet_document_mutation()
 returns trigger
 language plpgsql
+security definer
 set search_path = ''
-as $$
+as $
 begin
-  raise exception 'Fleet documents are immutable; upload a replacement instead';
+  if tg_op = 'UPDATE'
+     and old.upload_status = 'pending'
+     and new.upload_status = 'available'
+     and new.id is not distinct from old.id
+     and new.organization_id is not distinct from old.organization_id
+     and new.entity_type is not distinct from old.entity_type
+     and new.vehicle_id is not distinct from old.vehicle_id
+     and new.driver_id is not distinct from old.driver_id
+     and new.document_type is not distinct from old.document_type
+     and new.document_number is not distinct from old.document_number
+     and new.issued_on is not distinct from old.issued_on
+     and new.expires_on is not distinct from old.expires_on
+     and new.storage_path is not distinct from old.storage_path
+     and new.file_name is not distinct from old.file_name
+     and new.content_type is not distinct from old.content_type
+     and new.file_size_bytes is not distinct from old.file_size_bytes
+     and new.notes is not distinct from old.notes
+     and new.replaces_document_id is not distinct from old.replaces_document_id
+     and new.uploaded_by is not distinct from old.uploaded_by
+     and new.uploaded_at is not distinct from old.uploaded_at
+     and exists (
+       select 1 from storage.objects o
+       where o.bucket_id = 'fleet-documents' and o.name = old.storage_path
+     ) then
+    return new;
+  end if;
+  raise exception 'Fleet document metadata is immutable; upload a replacement instead';
 end;
-$$;
+$;
 revoke all on function public.prevent_fleet_document_mutation() from public,anon,authenticated;
 create trigger fleet_documents_immutable
   before update or delete on public.fleet_documents
   for each row execute function public.prevent_fleet_document_mutation();
 
 alter table public.fleet_documents enable row level security;
-grant select, insert on public.fleet_documents to authenticated;
+grant select, insert, update on public.fleet_documents to authenticated;
 grant all on public.fleet_documents to service_role;
 
 create policy fleet_documents_read on public.fleet_documents
@@ -149,6 +177,18 @@ create policy fleet_documents_insert on public.fleet_documents
     private.has_fleet_app_access(organization_id)
     and private.has_org_role(organization_id,array['owner','admin','manager']::public.organization_role[])
     and uploaded_by = auth.uid()
+  );
+create policy fleet_documents_finalize on public.fleet_documents
+  for update to authenticated
+  using (
+    private.has_fleet_app_access(organization_id)
+    and private.has_org_role(organization_id,array['owner','admin','manager']::public.organization_role[])
+    and upload_status = 'pending'
+  )
+  with check (
+    private.has_fleet_app_access(organization_id)
+    and private.has_org_role(organization_id,array['owner','admin','manager']::public.organization_role[])
+    and upload_status = 'available'
   );
 
 -- The object key must map to an existing metadata row. There is no public read,
