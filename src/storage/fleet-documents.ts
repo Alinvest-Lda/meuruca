@@ -71,7 +71,7 @@ function safeFileName(value: string): string {
 
 function validateFile(file: FleetDocumentFile): FleetDocumentMimeType {
   if (!file.uri?.trim()) throw new Error("Seleccione um ficheiro.");
-  if (!Number.isSafeInteger(file.size) || !file.size || file.size < 1 || file.size > FLEET_DOCUMENT_MAX_BYTES) {
+  if (file.size != null && (!Number.isSafeInteger(file.size) || file.size < 1 || file.size > FLEET_DOCUMENT_MAX_BYTES)) {
     throw new Error("O ficheiro deve ter entre 1 byte e 15 MB.");
   }
   const mime = file.mimeType?.toLowerCase();
@@ -119,8 +119,15 @@ export async function createFleetDocument(
     throw new Error("A organização e a entidade são obrigatórias.");
   }
   assertEntityDocumentType(input.entityType, input.documentType);
-  const contentType = validateFile(input.file);
-  const fileName = safeFileName(input.file.name);
+  let preparedFile = input.file;
+  if (preparedFile.size == null || !preparedFile.mimeType) {
+    const response = await fetch(preparedFile.uri);
+    if (!response.ok) throw new Error("Não foi possível ler o ficheiro seleccionado neste dispositivo.");
+    const blob = await response.blob();
+    preparedFile = { ...preparedFile, size: preparedFile.size ?? blob.size, mimeType: preparedFile.mimeType ?? blob.type };
+  }
+  const contentType = validateFile(preparedFile);
+  const fileName = safeFileName(preparedFile.name);
   if (input.issuedOn && input.expiresOn && input.expiresOn < input.issuedOn) {
     throw new Error("A validade não pode ser anterior à data de emissão.");
   }
@@ -152,7 +159,7 @@ export async function createFleetDocument(
   if (error) throw error;
   if (!data) throw new Error("Não foi possível registar os metadados do documento.");
   const document = data as FleetDocument;
-  await uploadPendingFleetDocument(client, document, input.file);
+  await uploadPendingFleetDocument(client, document, preparedFile);
   return { ...document, upload_status: "available" };
 }
 
@@ -170,7 +177,7 @@ export async function uploadPendingFleetDocument(
   const response = await fetch(file.uri);
   if (!response.ok) throw new Error("Não foi possível ler o ficheiro seleccionado neste dispositivo.");
   const blob = await response.blob();
-  if (blob.size !== document.file_size_bytes || blob.type !== document.content_type) {
+  if (blob.size !== document.file_size_bytes || (blob.type && blob.type !== document.content_type)) {
     throw new Error("O ficheiro mudou ou não corresponde ao tamanho e formato registados.");
   }
   const { error: uploadError } = await client.storage.from(FLEET_DOCUMENT_BUCKET).upload(
