@@ -1,3 +1,4 @@
+import { OfflineSyncPermanentError } from "./offline-sync-error";
 import {
   getPendingOfflineOperations,
   markOfflineOperationFailed,
@@ -28,13 +29,6 @@ export interface OfflineSyncResult {
   rejected: number;
   skipped: number;
   exhausted: number;
-}
-
-export class OfflineSyncPermanentError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "OfflineSyncPermanentError";
-  }
 }
 
 export function retryDelayMinutes(attempt: number): number {
