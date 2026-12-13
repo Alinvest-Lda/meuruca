@@ -35,6 +35,7 @@ export interface FleetDriver {
   licence_expiry: string | null;
   status: FleetDriverStatus;
   notes: string | null;
+  updated_at: string;
 }
 
 export interface FleetActivity {
