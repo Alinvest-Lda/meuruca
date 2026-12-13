@@ -28,7 +28,7 @@ Implementado no ramo:
 - Autenticação alternativa por telefone/OTP no cliente e sincronização do telefone no perfil.
 - Painel de saúde da frota, alertas operacionais e indicadores de custos directos.
 
-A cadeia completa de migrations e os testes SQL/RLS foram executados com sucesso em base Supabase descartável no workflow #48947188912. A mesma execução identificou erros de typecheck nos testes de sincronização, já corrigidos; TypeScript, Jest e build Web aguardam nova execução. Permanecem: teste real de SMS, validação em dispositivos Android, anexos binários e Storage, calendário operacional mais completo, relatórios exportáveis e validação funcional ponta a ponta.
+A cadeia completa de migrations e os testes SQL/RLS passaram em base Supabase descartável. Os workflows #48948227302 (push) e #48948232456 (pull request) confirmaram também TypeScript, Jest e build Web. Permanecem: teste real de SMS, validação em dispositivos Android, anexos binários e Storage, calendário operacional mais completo, relatórios exportáveis e validação funcional ponta a ponta.
 
 ## M3 — 22%
 
@@ -38,20 +38,13 @@ Faltam a experiência financeira completa na app, contratos/reservas/comprovativ
 
 ## M4 — 40%
 
-Existe fila SQLite local com idempotência, isolamento por organização e utilizador, aquisição condicional, transições de estado, recuperação de operações abandonadas e contagem por estado. O executor tem backoff exponencial, limite de tentativas e prioridade a novos registos. Os sete formulários de criação usam RPC idempotente com fallback local em falhas transitórias; a RPC valida membership, subscrição, propriedade dos registos referenciados e identidade do autor, e não permite replay de recibos por outro membro. O CI anterior confirmou a cadeia SQL/RLS, mas uma execução posterior falhou no typecheck de testes, já corrigido; aguarda-se a nova validação completa.
+Existe fila SQLite local com idempotência, isolamento por organização e utilizador, aquisição condicional, transições de estado, recuperação de operações abandonadas e contagem por estado. O executor tem backoff exponencial, limite de tentativas e prioridade a novos registos. Rejeições definitivas do servidor (permissão, validação, conflito/idempotência e tipos inválidos) são isoladas para revisão manual e não entram em ciclos de retry; falhas transitórias continuam sujeitas ao backoff. Os sete formulários de criação usam RPC idempotente com fallback local em falhas transitórias; a RPC valida membership, subscrição, propriedade dos registos referenciados e identidade do autor, e não permite replay de recibos por outro membro. Os workflows #48948227302 (push) e #48948232456 (pull request) confirmaram TypeScript, Jest, build Web, cadeia completa de migrations e testes SQL/smoke/security.
 
 Ainda faltam resolução de conflitos em edição/remoção, anexos/documentos, sincronização de ficheiros, notificações/automação, monitorização operacional, relatórios avançados e validação real em Android/Web.
 
 ## M1 — 52% (fecho integrado)
 
-A fundação de identidade, organizações, memberships, RLS, ledger, pagamentos e subscrições está implementada. O workflow #48947188912 confirmou migrations completas e testes SQL/smoke/security em base descartável. O typecheck dessa execução detectou erros de assinatura nos novos testes, já corrigidos. A execução completa seguinte deverá confirmar:
-- instalação de dependências;
-- TypeScript;
-- testes Jest;
-- build Web;
-- arranque de Supabase local descartável;
-- aplicação da cadeia completa de migrations;
-- smoke tests SQL e testes de segurança/RLS.
+A fundação de identidade, organizações, memberships, RLS, ledger, pagamentos e subscrições está implementada. O workflow #48947188912 confirmou migrations completas e testes SQL/smoke/security em base descartável. O typecheck dessa execução detectou erros de assinatura nos novos testes, já corrigidos. A execução integral já foi confirmada pelos workflows #48948227302 e #48948232456: dependências, TypeScript, Jest, build Web, Supabase local descartável, cadeia completa de migrations e testes SQL/smoke/security.
 
 Continuam pendentes teste real de OTP SMS, validação em Android, revisão final de segurança/dependências/configuração e checklist de release. A validação final só pode ser fechada depois de M2, M3 e M4 cumprirem os seus critérios.
 
@@ -61,7 +54,8 @@ Continuam pendentes teste real de OTP SMS, validação em Android, revisão fina
 - `4c6e25a`: teste de regressão para fronteira de data local de Maputo.
 - `f1ac5c0`: transições da fila offline protegidas por organização.
 - `c54473e`: documentação das transições da fila offline por organização.
-- Workflow #48947188912: migrations completas e testes SQL/smoke/security concluídos; typecheck posterior falhou nos testes e as assinaturas foram corrigidas. Aguarda-se nova execução integral.
+- Workflows #48948227302 (push) e #48948232456 (pull request): quality e database concluídos com sucesso, incluindo typecheck, Jest, build Web, migrations completas e testes SQL/RLS.
+- Rejeições permanentes da sincronização ficam isoladas para revisão, sem retries automáticos; falhas transitórias mantêm backoff.
 - `f182f9b`: validação de entradas da fila offline — IDs, limites, intervalos e motivos de falha.
 - `16a5c9c`: testes unitários para entradas inválidas da fila offline.
 - `0dba1c1` e `0b0c07f`: prioridade de operações novas e documentação da regra de escalonamento.
@@ -73,8 +67,8 @@ Continuam pendentes teste real de OTP SMS, validação em Android, revisão fina
 
 ## Bloqueios prioritários
 
-1. Confirmar CI verde após as correcções de typecheck e os novos testes de segurança da RPC.
-2. Completar resolução de conflitos em edição/remoção, sincronização de anexos e automações.
+1. Completar resolução de conflitos em edição/remoção, sincronização de anexos e automações.
+2. Validar a experiência de revisão manual das operações rejeitadas e a sua recuperação segura.
 3. Fechar relatórios e validações funcionais de M2.
 4. Completar os fluxos de contratos, comprovativos e gestão financeira de M3.
 5. Testar OTP SMS com fornecedor configurado e executar testes em Android.
