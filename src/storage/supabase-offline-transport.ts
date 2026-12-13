@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { OfflineSyncTransport } from "./offline-sync";
+import { OfflineSyncPermanentError, type OfflineSyncTransport } from "./offline-sync";
 
 type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
@@ -43,7 +43,15 @@ export function createSupabaseOfflineSyncTransport(
         p_payload: input.payload as Json,
         p_idempotency_key: input.idempotencyKey,
       });
-      if (error) throw new Error(error.message || "Falha na sincronização remota.");
+      if (error) {
+        const message = error.message || "Falha na sincronização remota.";
+        // Authorization, invalid input/state and idempotency collisions cannot
+        // be fixed by retrying the same command.
+        if (["42501", "22023", "23505", "23514", "22P02"].includes(error.code)) {
+          throw new OfflineSyncPermanentError(message);
+        }
+        throw new Error(message);
+      }
       if (!data || typeof data !== "object" || Array.isArray(data) || !("id" in data)) {
         throw new Error("O servidor não confirmou o registo sincronizado.");
       }
