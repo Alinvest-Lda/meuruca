@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { OfflineSyncPermanentError, type OfflineSyncTransport } from "./offline-sync";
+import { OfflineSyncPermanentError } from "./offline-sync-error";
+import type { OfflineSyncTransport } from "./offline-sync";
 
 type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
