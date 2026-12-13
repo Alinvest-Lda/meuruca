@@ -348,7 +348,7 @@ export default function FleetScreen() {
     const current = vehicles.find((item) => item.id === selectedVehicleId);
     if (!current) throw new Error("A viatura seleccionada já não existe.");
     await updateFleetVehicle(supabase, {
-      organizationId, vehicleId: selectedVehicleId,
+      organizationId, vehicleId: selectedVehicleId, expectedUpdatedAt: current.updated_at,
       registrationNumber: editVehicleRegistration, make: editVehicleMake, model: editVehicleModel,
       manufactureYear: editVehicleYear.trim() ? Number(editVehicleYear) : null,
       vehicleType: current.vehicle_type, ownershipType: current.ownership_type,
