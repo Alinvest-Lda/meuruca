@@ -86,7 +86,7 @@ export async function synchronizeOfflineQueue(
     }
     // Skipped work (backoff or a lost claim race) must not consume the send budget;
     // otherwise a prefix of delayed retries can starve eligible work later in the batch.
-    if (result.synced + result.failed >= batchSize) break;
+    if (result.synced + result.failed + result.rejected >= batchSize) break;
     if (!isRetryDue(operation, now())) {
       if (operation.status === "failed" && operation.attempts >= MAX_ATTEMPTS) result.exhausted += 1;
       else result.skipped += 1;
