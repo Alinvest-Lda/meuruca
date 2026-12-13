@@ -243,9 +243,9 @@ export default function FleetScreen() {
       if (nextUserId) {
         void getOfflineQueueCounts(organizationId, nextUserId)
           .then(setQueueCounts)
-          .catch(() => setQueueCounts({ pending: 0, processing: 0, synced: 0, failed: 0, unassigned: 0 }));
+          .catch(() => setQueueCounts({ pending: 0, processing: 0, synced: 0, failed: 0, rejected: 0, unassigned: 0 }));
       } else {
-        setQueueCounts({ pending: 0, processing: 0, synced: 0, failed: 0, unassigned: 0 });
+        setQueueCounts({ pending: 0, processing: 0, synced: 0, failed: 0, rejected: 0, unassigned: 0 });
       }
     });
     return () => subscription.unsubscribe();
