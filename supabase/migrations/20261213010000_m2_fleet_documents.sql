@@ -125,7 +125,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 begin
   if tg_op = 'UPDATE'
      and old.upload_status = 'pending'
