@@ -26,7 +26,7 @@ import { getOfflineQueueCounts } from "@/storage/offline-queue";
 import { synchronizeOfflineQueue } from "@/storage/offline-sync";
 import { createSupabaseOfflineSyncTransport } from "@/storage/supabase-offline-transport";
 import { saveFleetCreate } from "@/storage/fleet-offline-create";
-import { classifyFleetDocumentExpiry, createFleetDocument, createFleetDocumentSignedUrl, listFleetDocuments } from "@/storage/fleet-documents";
+import { classifyFleetDocumentExpiry, createFleetDocument, createFleetDocumentSignedUrl, listFleetDocuments, uploadPendingFleetDocument } from "@/storage/fleet-documents";
 import type { FleetDocument, FleetDocumentEntityType, FleetDocumentType } from "@/storage/fleet-documents";
 
 type Tab = "vehicles" | "drivers" | "activities" | "maintenance" | "incidents" | "finance" | "daily" | "documents";
@@ -292,6 +292,23 @@ export default function FleetScreen() {
     try { const url = await createFleetDocumentSignedUrl(supabase, document, 120); await Linking.openURL(url); }
     catch (error) { setMessage(error instanceof Error ? error.message : "Não foi possível abrir o documento."); }
   };
+
+  const retryFleetDocument = (document: FleetDocument) => runSave(async () => {
+    if (!supabase || !organizationId) throw new Error("A sessão ou organização não está disponível.");
+    const picked = await DocumentPicker.getDocumentAsync({
+      type: ["application/pdf","image/jpeg","image/png","image/webp"],
+      copyToCacheDirectory: true,
+      multiple: false,
+    });
+    if (picked.canceled) return "Selecção de ficheiro cancelada.";
+    const asset = picked.assets?.[0];
+    if (!asset) throw new Error("Não foi possível obter o ficheiro seleccionado.");
+    await uploadPendingFleetDocument(supabase, document, {
+      uri: asset.uri, name: asset.name, mimeType: asset.mimeType, size: asset.size,
+    });
+    setFleetDocuments(await listFleetDocuments(supabase, organizationId));
+    return "Documento carregado e confirmado: " + document.file_name + ".";
+  }, "Documento carregado com sucesso.");
 
   const saveIncident = () => runSave(async () => {
     if (!supabase || !organizationId || !userId || !incidentVehicleId) throw new Error("Seleccione a viatura e confirme a sessão.");
@@ -757,7 +774,7 @@ export default function FleetScreen() {
               <Text style={s.itemTitle}>{documentTypeLabels[document.document_type]} · {document.file_name}</Text>
               <Text style={s.itemMeta}>{document.document_number || "Sem número"} · {document.upload_status === "available" ? "Disponível" : "Pendente de carregamento"}</Text>
               <Text style={s.itemMeta}>{expiryLabel}{document.expires_on ? " · " + document.expires_on : ""}</Text>
-              {document.upload_status === "available" ? <Pressable style={s.smallAction} onPress={() => void openFleetDocument(document)}><Text style={s.smallActionText}>Abrir documento</Text></Pressable> : null}
+              {document.upload_status === "available" ? <Pressable style={s.smallAction} onPress={() => void openFleetDocument(document)}><Text style={s.smallActionText}>Abrir documento</Text></Pressable> : <Pressable style={s.smallAction} onPress={() => retryFleetDocument(document)} disabled={saving}><Text style={s.smallActionText}>Repetir carregamento</Text></Pressable>}
               {document.replaces_document_id ? <Text style={s.itemMeta}>Substitui o documento {document.replaces_document_id.slice(0,8)}.</Text> : null}
             </View>;
           })}
