@@ -57,6 +57,7 @@ Continuam pendentes teste real de OTP SMS, validação em Android, revisão fina
 - Workflows #48948227302 (push) e #48948232456 (pull request): quality e database concluídos com sucesso, incluindo typecheck, Jest, build Web, migrations completas e testes SQL/RLS.
 - Rejeições permanentes ficam isoladas e são contadas separadamente das falhas temporárias na interface da frota.
 - Edição de viaturas e motoristas protegida por controlo optimista de concorrência (`updated_at`): uma gravação baseada numa versão antiga é recusada com instrução para actualizar e reaplicar, em vez de sobrescrever alterações de outro utilizador.
+- Transições de ordens de manutenção e ocorrências também passaram a exigir a versão `updated_at` actualmente carregada. As actualizações condicionais impedem que dois operadores sobrescrevam estados ou resoluções; conflitos exigem actualizar a lista e confirmar novamente.
 - Commit `f2edf898`: correcção dos valores iniciais da contagem da fila offline. Workflows #49084560173 (push) e #49084563246 (PR Draft) passaram TypeScript, Jest, build Web, migrations completas e testes SQL/smoke/security em Supabase descartável.
 - `f182f9b`: validação de entradas da fila offline — IDs, limites, intervalos e motivos de falha.
 - `16a5c9c`: testes unitários para entradas inválidas da fila offline.
