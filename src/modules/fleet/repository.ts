@@ -651,13 +651,16 @@ export async function updateFleetVehicle(
 export async function updateFleetDriver(
   client: SupabaseClient,
   input: {
-    organizationId: string; driverId: string; fullName: string;
+    organizationId: string; driverId: string; expectedUpdatedAt: string; fullName: string;
     phone?: string; licenceNumber?: string; licenceExpiry?: string | null;
     notes?: string; status: FleetDriverStatus;
   },
 ): Promise<void> {
   assertOrganizationId(input.organizationId);
   validateDriverInput(input);
+  if (!input.expectedUpdatedAt || !Number.isFinite(Date.parse(input.expectedUpdatedAt))) {
+    throw new Error("Actualize os dados do motorista antes de guardar as alterações.");
+  }
   if (input.licenceExpiry && !/^\d{4}-\d{2}-\d{2}$/.test(input.licenceExpiry)) {
     throw new Error("A validade da carta deve usar o formato AAAA-MM-DD.");
   }
@@ -669,9 +672,17 @@ export async function updateFleetDriver(
     notes: input.notes?.trim() || null,
     status: input.status,
   }).eq("id", input.driverId).eq("organization_id", input.organizationId)
+    .eq("updated_at", input.expectedUpdatedAt)
     .select("id").maybeSingle();
   throwIfError(error);
-  if (!data) throw new Error("O motorista não está disponível para actualização.");
+  if (!data) {
+    const { data: latest, error: latestError } = await client.from("fleet_drivers")
+      .select("id,updated_at").eq("id", input.driverId)
+      .eq("organization_id", input.organizationId).maybeSingle();
+    throwIfError(latestError);
+    if (latest) throw new Error("Conflito de edição: este motorista foi alterado por outro utilizador. Actualize a lista, reveja os dados mais recentes e reaplique a sua alteração.");
+    throw new Error("O motorista não está disponível para actualização.");
+  }
 }
 
 export async function listFleetEntityHistory(
