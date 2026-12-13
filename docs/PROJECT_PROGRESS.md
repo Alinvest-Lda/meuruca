@@ -1,6 +1,6 @@
 # Estado global do projecto Meuruca
 
-**Actualizado:** 12 de Dezembro de 2026  
+**Actualizado:** 13 de Dezembro de 2026  
 **Branch de desenvolvimento:** `feature/M2-operations`  
 **Política:** sem integração na `main`, sem publicação e sem migrations na base principal, conforme orientação actual.
 
@@ -56,6 +56,8 @@ Continuam pendentes teste real de OTP SMS, validação em Android, revisão fina
 - `c54473e`: documentação das transições da fila offline por organização.
 - Workflows #48948227302 (push) e #48948232456 (pull request): quality e database concluídos com sucesso, incluindo typecheck, Jest, build Web, migrations completas e testes SQL/RLS.
 - Rejeições permanentes ficam isoladas e são contadas separadamente das falhas temporárias na interface da frota.
+- Edição de viaturas e motoristas protegida por controlo optimista de concorrência (`updated_at`): uma gravação baseada numa versão antiga é recusada com instrução para actualizar e reaplicar, em vez de sobrescrever alterações de outro utilizador.
+- Commit `f2edf898`: correcção dos valores iniciais da contagem da fila offline. Workflows #49084560173 (push) e #49084563246 (PR Draft) passaram TypeScript, Jest, build Web, migrations completas e testes SQL/smoke/security em Supabase descartável.
 - `f182f9b`: validação de entradas da fila offline — IDs, limites, intervalos e motivos de falha.
 - `16a5c9c`: testes unitários para entradas inválidas da fila offline.
 - `0dba1c1` e `0b0c07f`: prioridade de operações novas e documentação da regra de escalonamento.
