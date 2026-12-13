@@ -411,9 +411,12 @@ export async function createFleetMaintenanceOrder(
 
 export async function updateFleetMaintenanceStatus(
   client: SupabaseClient,
-  input: { organizationId: string; orderId: string; status: FleetMaintenanceOrder["status"] },
+  input: { organizationId: string; orderId: string; expectedUpdatedAt: string; status: FleetMaintenanceOrder["status"] },
 ): Promise<void> {
   assertOrganizationId(input.organizationId);
+  if (!input.expectedUpdatedAt || !Number.isFinite(Date.parse(input.expectedUpdatedAt))) {
+    throw new Error("Actualize a lista de manutenção antes de alterar o estado da ordem.");
+  }
   const patch = input.status === "in_progress"
     ? { status: input.status, opened_at: new Date().toISOString() }
     : input.status === "completed"
@@ -421,9 +424,17 @@ export async function updateFleetMaintenanceStatus(
       : { status: input.status };
   const { data, error } = await client.from("fleet_maintenance_orders")
     .update(patch).eq("id", input.orderId).eq("organization_id", input.organizationId)
+    .eq("updated_at", input.expectedUpdatedAt)
     .in("status", ["planned", "in_progress"]).select("id").maybeSingle();
   throwIfError(error);
-  if (!data) throw new Error("A ordem já foi encerrada ou não está disponível.");
+  if (!data) {
+    const { data: latest, error: latestError } = await client.from("fleet_maintenance_orders")
+      .select("id,updated_at").eq("id", input.orderId)
+      .eq("organization_id", input.organizationId).maybeSingle();
+    throwIfError(latestError);
+    if (latest) throw new Error("Conflito de edição: esta ordem de manutenção foi alterada por outro utilizador. Actualize a lista e confirme novamente a transição.");
+    throw new Error("A ordem já foi encerrada ou não está disponível.");
+  }
 }
 
 export async function listFleetFuelRecords(
@@ -578,19 +589,25 @@ export async function createFleetIncident(
 
 export async function updateFleetIncidentStatus(
   client: SupabaseClient,
-  input: { organizationId: string; incidentId: string; status: FleetIncidentStatus; resolutionNotes?: string },
+  input: { organizationId: string; incidentId: string; expectedUpdatedAt: string; status: FleetIncidentStatus; resolutionNotes?: string },
 ): Promise<void> {
   assertOrganizationId(input.organizationId);
+  if (!input.expectedUpdatedAt || !Number.isFinite(Date.parse(input.expectedUpdatedAt))) {
+    throw new Error("Actualize a lista de ocorrências antes de alterar o estado.");
+  }
   if (input.status === "resolved" || input.status === "closed") {
     if ((input.resolutionNotes ?? "").trim().length < 3) {
       throw new Error("Registe uma nota de resolução com pelo menos 3 caracteres.");
     }
   }
   const { data: current, error: readError } = await client.from("fleet_incidents")
-    .select("status").eq("id", input.incidentId)
+    .select("status,updated_at").eq("id", input.incidentId)
     .eq("organization_id", input.organizationId).maybeSingle();
   throwIfError(readError);
   if (!current) throw new Error("A ocorrência não está disponível.");
+  if (current.updated_at !== input.expectedUpdatedAt) {
+    throw new Error("Conflito de edição: esta ocorrência foi alterada por outro utilizador. Actualize a lista e reveja o estado antes de continuar.");
+  }
   const allowed: Record<string, string[]> = {
     reported: ["investigating", "resolved"],
     investigating: ["resolved"],
@@ -608,6 +625,7 @@ export async function updateFleetIncidentStatus(
   const { data, error } = await client.from("fleet_incidents")
     .update(patch).eq("id", input.incidentId)
     .eq("organization_id", input.organizationId).eq("status", current.status)
+    .eq("updated_at", input.expectedUpdatedAt)
     .select("id").maybeSingle();
   throwIfError(error);
   if (!data) throw new Error("A ocorrência foi alterada entretanto. Actualize a lista e tente novamente.");
