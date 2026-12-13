@@ -162,7 +162,7 @@ export async function markOfflineOperationRejected(id: number, organizationId: s
   const db = await database();
   const result = await db.runAsync(
     "UPDATE offline_operations SET status = 'failed', attempts = 8, updated_at = ?, last_error = ? WHERE id = ? AND organization_id = ? AND actor_id = ? AND status = 'processing'",
-    new Date().toISOString(), reason.trim().slice(0, 500), id, organizationId, actorId,
+    new Date().toISOString(), `REJEICAO_PERMANENTE: ${reason.trim()}`.slice(0, 500), id, organizationId, actorId,
   );
   return result.changes === 1;
 }
@@ -199,7 +199,7 @@ export async function resetStaleProcessingOperations(organizationId: string, act
   return result.changes;
 }
 
-export async function getOfflineQueueCounts(organizationId: string, actorId: string): Promise<Record<OfflineOperationStatus, number> & { unassigned: number }> {
+export async function getOfflineQueueCounts(organizationId: string, actorId: string): Promise<Record<OfflineOperationStatus, number> & { rejected: number; unassigned: number }> {
   requireOrganizationId(organizationId, "consultar a fila");
   requireActorId(actorId, "consultar a fila");
   const db = await database();
@@ -210,11 +210,17 @@ export async function getOfflineQueueCounts(organizationId: string, actorId: str
   const counts = rows.reduce((result, row) => ({ ...result, [row.status]: row.total }), {
     pending: 0, processing: 0, synced: 0, failed: 0,
   });
+  const rejected = await db.getFirstAsync<{ total: number }>(
+    "SELECT COUNT(*) as total FROM offline_operations WHERE organization_id = ? AND actor_id = ? AND status = 'failed' AND last_error LIKE 'REJEICAO_PERMANENTE:%'",
+    organizationId, actorId,
+  );
+  const rejectedCount = rejected?.total ?? 0;
+  counts.failed = Math.max(0, counts.failed - rejectedCount);
   const legacy = await db.getFirstAsync<{ total: number }>(
     "SELECT COUNT(*) as total FROM offline_operations WHERE organization_id = ? AND actor_id IS NULL AND status = 'failed'",
     organizationId,
   );
-  return { ...counts, unassigned: legacy?.total ?? 0 };
+  return { ...counts, rejected: rejectedCount, unassigned: legacy?.total ?? 0 };
 }
 
 function mapRow<T>(row: OfflineOperationRow): OfflineOperation<T> {
