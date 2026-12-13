@@ -8,10 +8,7 @@ insert into public.organizations(id,name,owner_user_id)
 values
  ('a2200000-0000-4000-8000-000000000010','Documents Test','a2200000-0000-4000-8000-000000000001'),
  ('a2200000-0000-4000-8000-000000000011','Documents Other','a2200000-0000-4000-8000-000000000002');
-insert into public.organization_memberships(organization_id,user_id,role,is_active)
-values
- ('a2200000-0000-4000-8000-000000000010','a2200000-0000-4000-8000-000000000001','owner',true),
- ('a2200000-0000-4000-8000-000000000011','a2200000-0000-4000-8000-000000000002','owner',true);
+-- Organization creation provisions the owner membership automatically.
 set local role service_role;
 select set_config('request.jwt.claim.role','service_role',true);
 insert into public.subscription_plans(id,code,name,monthly_price,max_vehicles)
