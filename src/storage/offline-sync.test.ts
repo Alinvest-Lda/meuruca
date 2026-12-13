@@ -1,6 +1,7 @@
 import {
   getPendingOfflineOperations,
   markOfflineOperationFailed,
+  markOfflineOperationRejected,
   markOfflineOperationProcessing,
   markOfflineOperationSynced,
   resetStaleProcessingOperations,
@@ -9,11 +10,13 @@ import {
   isRetryDue,
   retryDelayMinutes,
   synchronizeOfflineQueue,
+  OfflineSyncPermanentError,
 } from "./offline-sync";
 
 jest.mock("./offline-queue", () => ({
   getPendingOfflineOperations: jest.fn(),
   markOfflineOperationFailed: jest.fn(),
+  markOfflineOperationRejected: jest.fn(),
   markOfflineOperationProcessing: jest.fn(),
   markOfflineOperationSynced: jest.fn(),
   resetStaleProcessingOperations: jest.fn(),
@@ -22,6 +25,7 @@ jest.mock("./offline-queue", () => ({
 const queue = {
   get: getPendingOfflineOperations as jest.Mock,
   fail: markOfflineOperationFailed as jest.Mock,
+  reject: markOfflineOperationRejected as jest.Mock,
   claim: markOfflineOperationProcessing as jest.Mock,
   synced: markOfflineOperationSynced as jest.Mock,
   recover: resetStaleProcessingOperations as jest.Mock,
@@ -97,6 +101,23 @@ describe("synchronizeOfflineQueue", () => {
     expect(queue.fail).toHaveBeenCalledWith(8, "org-a", "user-a", "Sem ligação");
     expect(queue.synced).not.toHaveBeenCalled();
     expect(result.failed).toBe(1);
+  });
+
+  it("quarantines permanent server rejections instead of retrying them", async () => {
+    queue.recover.mockResolvedValue(0);
+    queue.get.mockResolvedValue([{
+      id: 12, organizationId: "org-a", actorId: "user-a", operation: "vehicle.create",
+      payload: { registration_number: "ABC-123" }, idempotencyKey: "idem-rejected",
+      status: "pending", attempts: 0, updatedAt: "2026-12-12T09:00:00Z",
+    }]);
+    queue.claim.mockResolvedValue(true);
+    queue.reject.mockResolvedValue(true);
+    const send = jest.fn().mockRejectedValue(new OfflineSyncPermanentError("Sem autorização"));
+    const result = await synchronizeOfflineQueue("org-a", "user-a", { send });
+    expect(queue.reject).toHaveBeenCalledWith(12, "org-a", "user-a", "Sem autorização");
+    expect(queue.fail).not.toHaveBeenCalled();
+    expect(result.rejected).toBe(1);
+    expect(result.failed).toBe(0);
   });
 
   it("queries only work owned by the active account within the organization", async () => {
