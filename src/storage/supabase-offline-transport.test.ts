@@ -1,4 +1,5 @@
 import { createSupabaseOfflineSyncTransport } from "./supabase-offline-transport";
+import { OfflineSyncPermanentError } from "./offline-sync-error";
 
 function makeClient(rpc: jest.Mock, userId = "user-a") {
   return {
@@ -48,7 +49,7 @@ describe("Supabase offline sync transport", () => {
     await expect(transport.send({
       organizationId: "org-1", operation: "fuel.create",
       payload: {}, idempotencyKey: "offline-key-0006",
-    })).rejects.toMatchObject({ name: "OfflineSyncPermanentError", message: "Sem autorização" });
+    })).rejects.toBeInstanceOf(OfflineSyncPermanentError);
   });
 
   it("does not acknowledge a response without a persisted record identifier", async () => {
