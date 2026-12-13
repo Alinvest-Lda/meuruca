@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import * as DocumentPicker from "expo-document-picker";
 import { supabase } from "@/lib/supabase";
 import {
   closeFleetAssignment, completeFleetActivity, createFleetFinancialAttribution,
@@ -25,8 +26,10 @@ import { getOfflineQueueCounts } from "@/storage/offline-queue";
 import { synchronizeOfflineQueue } from "@/storage/offline-sync";
 import { createSupabaseOfflineSyncTransport } from "@/storage/supabase-offline-transport";
 import { saveFleetCreate } from "@/storage/fleet-offline-create";
+import { classifyFleetDocumentExpiry, createFleetDocument, createFleetDocumentSignedUrl, listFleetDocuments } from "@/storage/fleet-documents";
+import type { FleetDocument, FleetDocumentEntityType, FleetDocumentType } from "@/storage/fleet-documents";
 
-type Tab = "vehicles" | "drivers" | "activities" | "maintenance" | "incidents" | "finance" | "daily";
+type Tab = "vehicles" | "drivers" | "activities" | "maintenance" | "incidents" | "finance" | "daily" | "documents";
 
 const activityLabels: Record<FleetActivityType, string> = {
   trip: "Viagem", delivery: "Entrega", rental: "Aluguer",
@@ -45,6 +48,9 @@ const purposeLabels: Record<FleetPurposeCode, string> = {
   other_expense: "Outra despesa",
 };
 const incomePurposes: FleetPurposeCode[] = ["trip_income", "delivery_income", "vehicle_rental_income", "other_income"];
+const vehicleDocumentTypes: FleetDocumentType[] = ["registration","insurance","inspection","licence_tax","vehicle_photo","maintenance_invoice","fuel_receipt","incident_evidence","other"];
+const driverDocumentTypes: FleetDocumentType[] = ["driving_licence","employment_contract","training_certificate","other"];
+const documentTypeLabels: Record<FleetDocumentType,string> = { registration:"Livrete / registo", insurance:"Seguro", inspection:"Inspecção", licence_tax:"Imposto / licença", vehicle_photo:"Fotografia da viatura", maintenance_invoice:"Factura de manutenção", fuel_receipt:"Comprovativo de combustível", incident_evidence:"Evidência de ocorrência", driving_licence:"Carta de condução", employment_contract:"Contrato", training_certificate:"Certificado de formação", other:"Outro documento" };
 const expensePurposes: FleetPurposeCode[] = ["driver_payout", "fuel_expense", "maintenance_expense", "insurance_expense", "licence_tax_expense", "toll_parking_expense", "platform_fee", "customer_refund", "other_expense"];
 
 function getMonthRange(value: string) {
@@ -168,6 +174,15 @@ export default function FleetScreen() {
   const [reportMonth, setReportMonth] = useState(() => dailyReportDate.slice(0, 7));
   const [dailyCloseNotes, setDailyCloseNotes] = useState("");
   const [dailyReopenReason, setDailyReopenReason] = useState("");
+  const [fleetDocuments, setFleetDocuments] = useState<FleetDocument[]>([]);
+  const [documentLoadError, setDocumentLoadError] = useState("");
+  const [documentEntityType, setDocumentEntityType] = useState<FleetDocumentEntityType>("vehicle");
+  const [documentEntityId, setDocumentEntityId] = useState("");
+  const [documentType, setDocumentType] = useState<FleetDocumentType>("registration");
+  const [documentNumber, setDocumentNumber] = useState("");
+  const [documentIssuedOn, setDocumentIssuedOn] = useState("");
+  const [documentExpiresOn, setDocumentExpiresOn] = useState("");
+  const [documentNotes, setDocumentNotes] = useState("");
 
   const reload = useCallback(async () => {
     if (!supabase || !organizationId) return;
@@ -236,6 +251,14 @@ export default function FleetScreen() {
   }, [organizationId, reload]);
 
   useEffect(() => {
+    if (tab !== "documents" || !supabase || !organizationId) return;
+    let active = true;
+    listFleetDocuments(supabase, organizationId).then((rows) => { if (active) { setFleetDocuments(rows); setDocumentLoadError(""); } })
+      .catch((error) => { if (active) setDocumentLoadError(error instanceof Error ? error.message : "Não foi possível carregar os documentos."); });
+    return () => { active = false; };
+  }, [tab, organizationId]);
+
+  useEffect(() => {
     if (!supabase || !organizationId) return;
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       const nextUserId = session?.user?.id || "";
@@ -250,6 +273,25 @@ export default function FleetScreen() {
     });
     return () => subscription.unsubscribe();
   }, [organizationId]);
+
+  const uploadFleetDocument = () => runSave(async () => {
+    if (!supabase || !organizationId || !userId || !documentEntityId) throw new Error("Seleccione uma viatura ou um motorista e confirme a sessão.");
+    const picked = await DocumentPicker.getDocumentAsync({ type: ["application/pdf","image/jpeg","image/png","image/webp"], copyToCacheDirectory: true, multiple: false });
+    if (picked.canceled) return "Selecção de ficheiro cancelada.";
+    const asset = picked.assets?.[0];
+    if (!asset) throw new Error("Não foi possível obter o ficheiro seleccionado.");
+    const created = await createFleetDocument(supabase, { organizationId, entityType: documentEntityType, entityId: documentEntityId, documentType, documentNumber, issuedOn: documentIssuedOn, expiresOn: documentExpiresOn, notes: documentNotes, file: { uri: asset.uri, name: asset.name, mimeType: asset.mimeType, size: asset.size } });
+    setDocumentNumber(""); setDocumentIssuedOn(""); setDocumentExpiresOn(""); setDocumentNotes("");
+    let refreshMessage = "";
+    try { setFleetDocuments(await listFleetDocuments(supabase, organizationId)); } catch { refreshMessage = " Actualize a lista para confirmar os metadados."; }
+    return "Documento carregado e confirmado: " + created.file_name + "." + refreshMessage;
+  }, "Documento carregado com sucesso.");
+
+  const openFleetDocument = async (document: FleetDocument) => {
+    if (!supabase) return;
+    try { const url = await createFleetDocumentSignedUrl(supabase, document, 120); await Linking.openURL(url); }
+    catch (error) { setMessage(error instanceof Error ? error.message : "Não foi possível abrir o documento."); }
+  };
 
   const saveIncident = () => runSave(async () => {
     if (!supabase || !organizationId || !userId || !incidentVehicleId) throw new Error("Seleccione a viatura e confirme a sessão.");
@@ -639,7 +681,7 @@ export default function FleetScreen() {
       <View style={s.tabs}>
         {([
           ["vehicles", "Viaturas"], ["drivers", "Motoristas"],
-          ["activities", "Actividades"], ["maintenance", "Manutenção e combustível"], ["incidents", "Ocorrências"], ["finance", "Resultados"], ["daily", "Fecho diário"],
+          ["activities", "Actividades"], ["maintenance", "Manutenção e combustível"], ["incidents", "Ocorrências"], ["finance", "Resultados"], ["daily", "Fecho diário"], ["documents", "Documentos"],
         ] as [Tab, string][]).map(([value, label]) => (
           <Pressable key={value} onPress={() => setTab(value)} style={[s.tab, tab === value && s.activeTab]}>
             <Text style={[s.tabText, tab === value && s.activeTabText]}>{label}</Text>
@@ -668,7 +710,60 @@ export default function FleetScreen() {
         </View>
       ) : null}
 
+
       <View style={s.panel}>
+        {tab === "documents" ? <>
+          <Text style={s.sectionTitle}>Documentos e comprovativos</Text>
+          <Text style={s.itemMeta}>Carregue documentos de viaturas e motoristas. Os ficheiros são privados e os links de consulta expiram após dois minutos.</Text>
+          <Text style={s.fieldLabel}>Associar a</Text>
+          <View style={s.chips}>
+            {(["vehicle","driver"] as FleetDocumentEntityType[]).map((value) => (
+              <Pressable key={value} onPress={() => { setDocumentEntityType(value); setDocumentEntityId(""); setDocumentType(value === "vehicle" ? "registration" : "driving_licence"); }} style={[s.chip, documentEntityType === value && s.selectedChip]}>
+                <Text style={[s.chipText, documentEntityType === value && s.selectedChipText]}>{value === "vehicle" ? "Viatura" : "Motorista"}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <Text style={s.fieldLabel}>{documentEntityType === "vehicle" ? "Seleccione a viatura" : "Seleccione o motorista"}</Text>
+          <View style={s.chips}>
+            {(documentEntityType === "vehicle" ? vehicles : drivers).map((entity) => (
+              <Pressable key={entity.id} onPress={() => setDocumentEntityId(entity.id)} style={[s.chip, documentEntityId === entity.id && s.selectedChip]}>
+                <Text style={[s.chipText, documentEntityId === entity.id && s.selectedChipText]}>{documentEntityType === "vehicle" ? (entity as FleetVehicle).registration_number : (entity as FleetDriver).full_name}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <Text style={s.fieldLabel}>Tipo de documento</Text>
+          <View style={s.chips}>
+            {(documentEntityType === "vehicle" ? vehicleDocumentTypes : driverDocumentTypes).map((value) => (
+              <Pressable key={value} onPress={() => setDocumentType(value)} style={[s.chip, documentType === value && s.selectedChip]}>
+                <Text style={[s.chipText, documentType === value && s.selectedChipText]}>{documentTypeLabels[value]}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <TextInput accessibilityLabel="Número do documento" placeholder="Número / referência (opcional)" value={documentNumber} onChangeText={setDocumentNumber} style={s.input} />
+          <View style={s.row}>
+            <TextInput accessibilityLabel="Data de emissão" placeholder="Emissão AAAA-MM-DD" value={documentIssuedOn} onChangeText={setDocumentIssuedOn} style={[s.input,s.half]} />
+            <TextInput accessibilityLabel="Data de validade" placeholder="Validade AAAA-MM-DD" value={documentExpiresOn} onChangeText={setDocumentExpiresOn} style={[s.input,s.half]} />
+          </View>
+          <TextInput accessibilityLabel="Notas do documento" placeholder="Notas (opcional)" value={documentNotes} onChangeText={setDocumentNotes} style={s.input} multiline />
+          <Pressable style={s.primary} onPress={uploadFleetDocument} disabled={saving || !documentEntityId}>
+            {saving ? <ActivityIndicator color="#FFF" /> : <Text style={s.primaryText}>Seleccionar e carregar ficheiro</Text>}
+          </Pressable>
+          {documentLoadError ? <Text accessibilityRole="alert" style={s.message}>{documentLoadError}</Text> : null}
+          <Text style={s.sectionTitle}>Documentos registados ({fleetDocuments.length})</Text>
+          {fleetDocuments.filter((item) => item.entity_type === documentEntityType && (documentEntityType === "vehicle" ? item.vehicle_id === documentEntityId : item.driver_id === documentEntityId)).map((document) => {
+            const expiry = classifyFleetDocumentExpiry(document.expires_on, localDateKey(new Date().toISOString()));
+            const expiryLabel = expiry === "expired" ? "Vencido" : expiry === "due_7_days" ? "Vence em até 7 dias" : expiry === "due_30_days" ? "Vence em até 30 dias" : expiry === "due_60_days" ? "Vence em até 60 dias" : expiry === "no_date" ? "Sem data de validade" : "Dentro da validade";
+            return <View key={document.id} style={s.item}>
+              <Text style={s.itemTitle}>{documentTypeLabels[document.document_type]} · {document.file_name}</Text>
+              <Text style={s.itemMeta}>{document.document_number || "Sem número"} · {document.upload_status === "available" ? "Disponível" : "Pendente de carregamento"}</Text>
+              <Text style={s.itemMeta}>{expiryLabel}{document.expires_on ? " · " + document.expires_on : ""}</Text>
+              {document.upload_status === "available" ? <Pressable style={s.smallAction} onPress={() => void openFleetDocument(document)}><Text style={s.smallActionText}>Abrir documento</Text></Pressable> : null}
+              {document.replaces_document_id ? <Text style={s.itemMeta}>Substitui o documento {document.replaces_document_id.slice(0,8)}.</Text> : null}
+            </View>;
+          })}
+          {documentEntityId && !fleetDocuments.some((item) => item.entity_type === documentEntityType && (documentEntityType === "vehicle" ? item.vehicle_id === documentEntityId : item.driver_id === documentEntityId)) ? <Text style={s.empty}>Ainda não existem documentos para esta entidade.</Text> : null}
+          {!documentEntityId ? <Text style={s.empty}>Seleccione uma entidade para consultar os documentos associados.</Text> : null}
+        </> : null}
         {tab === "vehicles" ? <>
           <Text style={s.sectionTitle}>Registar viatura</Text>
           <TextInput accessibilityLabel="Matrícula" placeholder="Matrícula (ex.: AAA-123-MZ)" value={registration} onChangeText={setRegistration} style={s.input} autoCapitalize="characters" />
