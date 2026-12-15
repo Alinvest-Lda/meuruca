@@ -26,6 +26,7 @@ import type {
 import { getOfflineQueueCounts } from "@/storage/offline-queue";
 import { synchronizeOfflineQueue } from "@/storage/offline-sync";
 import { createSupabaseOfflineSyncTransport } from "@/storage/supabase-offline-transport";
+import { synchronizeFleetPendingWork } from "@/storage/fleet-sync-coordinator";
 import { saveFleetCreate } from "@/storage/fleet-offline-create";
 import { classifyFleetDocumentExpiry, createFleetDocument, createFleetDocumentSignedUrl, listFleetDocuments, synchronizeQueuedFleetDocumentUploads } from "@/storage/fleet-documents";
 import { inspectFleetDocumentUploadFile, restoreFleetDocumentUploadFile } from "@/storage/fleet-document-queue";
@@ -262,21 +263,19 @@ export default function FleetScreen() {
       if (!active || refreshing) return;
       refreshing = true;
       try {
-        // Sync parent entities before documents, because queued document
-        // metadata may reference a vehicle or driver created offline.
-        try {
-          await synchronizeOfflineQueue(
+        const result = await synchronizeFleetPendingWork({
+          synchronizeOperations: () => synchronizeOfflineQueue(
             organizationId, userId, createSupabaseOfflineSyncTransport(client, userId), { limit: 20 },
-          );
-        } catch { /* Keep pending work recoverable and continue refreshing local state. */ }
-        if (!active) return;
-        const counts = await getOfflineQueueCounts(organizationId, userId);
-        if (active) setQueueCounts(counts);
-        if (tab === "documents") {
-          await synchronizeQueuedFleetDocumentUploads(client, organizationId, userId, 10);
-          const rows = await listFleetDocuments(client, organizationId, {}, userId);
-          if (active) { setFleetDocuments(rows); setDocumentLoadError(""); }
-        }
+          ),
+          getQueueCounts: () => getOfflineQueueCounts(organizationId, userId),
+          includeDocuments: tab === "documents",
+          synchronizeDocuments: async () => {
+            await synchronizeQueuedFleetDocumentUploads(client, organizationId, userId, 10);
+            const rows = await listFleetDocuments(client, organizationId, {}, userId);
+            if (active) { setFleetDocuments(rows); setDocumentLoadError(""); }
+          },
+        });
+        if (active) setQueueCounts(result.queueCounts);
       } catch (error) {
         if (active && tab === "documents") {
           setDocumentLoadError(error instanceof Error ? error.message : "Não foi possível sincronizar os documentos.");
