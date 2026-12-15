@@ -57,7 +57,7 @@ export async function listCachedFleetDocuments(
   return rows.flatMap((row) => {
     try {
       const document = JSON.parse(row.document_json) as FleetDocument;
-      if (document.organization_id !== organizationId || document.uploaded_by !== actorId) return [];
+      if (document.organization_id !== organizationId) return [];
       if (filter.vehicleId && document.vehicle_id !== filter.vehicleId) return [];
       if (filter.driverId && document.driver_id !== filter.driverId) return [];
       return [document];
