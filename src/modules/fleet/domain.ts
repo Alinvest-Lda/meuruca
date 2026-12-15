@@ -4,6 +4,9 @@ import type {
   VehicleFinancialSummary,
   FleetActivityType,
   DriverFinancialSummary,
+  FleetActivity,
+  FleetFuelRecord,
+  FleetMaintenanceOrder,
 } from "./types";
 
 const incomePurposes: readonly FleetPurposeCode[] = [
@@ -14,6 +17,31 @@ const expensePurposes: readonly FleetPurposeCode[] = [
   "licence_tax_expense", "toll_parking_expense", "platform_fee",
   "customer_refund", "other_expense",
 ];
+
+/** Validates an ISO calendar date without relying on the device timezone. */
+export function isValidFleetDateKey(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year
+    && date.getUTCMonth() === month - 1
+    && date.getUTCDate() === day;
+}
+
+/** Returns UTC instants delimiting a Mozambique calendar month (UTC+02:00). */
+export function getMaputoMonthRange(value: string): { from: string; to: string } {
+  if (!/^\d{4}-\d{2}$/.test(value)) {
+    throw new Error("Indique um mês válido no formato AAAA-MM.");
+  }
+  const [year, month] = value.split("-").map(Number);
+  if (!Number.isInteger(year) || year < 1900 || year > 2200 || month < 1 || month > 12) {
+    throw new Error("Indique um mês válido no formato AAAA-MM.");
+  }
+  const offsetMs = 2 * 60 * 60 * 1000;
+  const from = Date.UTC(year, month - 1, 1) - offsetMs;
+  const to = Date.UTC(year, month, 1) - offsetMs;
+  return { from: new Date(from).toISOString(), to: new Date(to).toISOString() };
+}
 
 export function assertOrganizationId(value: string): void {
   if (!value || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)) {
@@ -170,4 +198,176 @@ export function summarizeDriverFinancials(
     totals.set(record.driver_id, current);
   }
   return [...totals.values()].sort((a, b) => a.driverId.localeCompare(b.driverId));
+}
+
+
+export function validateActivityCancellationReason(reason: string): void {
+  const value = reason.trim();
+  if (value.length < 3 || value.length > 500) {
+    throw new Error("O motivo do cancelamento deve ter entre 3 e 500 caracteres.");
+  }
+}
+
+export function calculateFuelEfficiency(
+  previous: { odometer_reading: number; is_full_tank: boolean },
+  current: { odometer_reading: number; litres: number; is_full_tank: boolean },
+): number | null {
+  if (!previous.is_full_tank || !current.is_full_tank) return null;
+  if (!Number.isFinite(previous.odometer_reading) || !Number.isFinite(current.odometer_reading)
+      || current.odometer_reading <= previous.odometer_reading) {
+    throw new Error("A leitura actual do odómetro deve ser superior à anterior.");
+  }
+  if (!Number.isFinite(current.litres) || current.litres <= 0) {
+    throw new Error("A quantidade abastecida deve ser superior a zero.");
+  }
+  return Number(((current.odometer_reading - previous.odometer_reading) / current.litres).toFixed(2));
+}
+
+
+export function validateFleetIncidentInput(input: {
+  occurredAt: string; description: string; locationLabel?: string;
+  evidenceReference?: string;
+}): void {
+  if (!Number.isFinite(Date.parse(input.occurredAt))) {
+    throw new Error("Indique uma data e hora válidas para a ocorrência.");
+  }
+  if (input.description.trim().length < 5 || input.description.trim().length > 3000) {
+    throw new Error("A descrição deve ter entre 5 e 3.000 caracteres.");
+  }
+  if (input.locationLabel && input.locationLabel.trim().length > 240) {
+    throw new Error("A localização não pode exceder 240 caracteres.");
+  }
+  if (input.evidenceReference && input.evidenceReference.trim().length > 500) {
+    throw new Error("A referência da evidência não pode exceder 500 caracteres.");
+  }
+}
+
+export function validateFleetIncidentResolution(status: string, notes: string): void {
+  if ((status === "resolved" || status === "closed") && notes.trim().length < 3) {
+    throw new Error("Registe uma nota de resolução com pelo menos 3 caracteres.");
+  }
+}
+
+
+export function validateFleetVehicleStatusTransition(
+  current: "active" | "inactive" | "maintenance",
+  next: "active" | "inactive" | "maintenance",
+): void {
+  const allowed: Record<typeof current, readonly string[]> = {
+    active: ["inactive","maintenance"],
+    inactive: ["active","maintenance"],
+    maintenance: ["active","inactive"],
+  };
+  if (current !== next && !allowed[current].includes(next)) {
+    throw new Error("A transição do estado da viatura não é permitida.");
+  }
+}
+
+export function validateFleetDriverStatusTransition(
+  current: "active" | "inactive" | "suspended",
+  next: "active" | "inactive" | "suspended",
+): void {
+  const allowed: Record<typeof current, readonly string[]> = {
+    active: ["inactive","suspended"],
+    inactive: ["active","suspended"],
+    suspended: ["active","inactive"],
+  };
+  if (current !== next && !allowed[current].includes(next)) {
+    throw new Error("A transição do estado do motorista não é permitida.");
+  }
+}
+
+
+export interface FleetOperationalDiscrepancy {
+  code: "odometer_regression" | "activity_missing_odometer" | "financial_without_activity" | "payment_not_settled";
+  severity: "warning" | "error";
+  vehicleId: string | null;
+  message: string;
+}
+
+/**
+ * Cross-checks operational odometer events and finance attribution.
+ * Missing links/readings are warnings; a decreasing odometer is an error.
+ */
+export function analyzeFleetOperationalDiscrepancies(input: {
+  activities: readonly FleetActivity[];
+  fuelRecords: readonly FleetFuelRecord[];
+  maintenanceOrders: readonly FleetMaintenanceOrder[];
+  financialRecords: readonly FleetFinancialAttribution[];
+}): FleetOperationalDiscrepancy[] {
+  const issues: FleetOperationalDiscrepancy[] = [];
+  const events: Array<{ vehicleId: string; occurredAt: number; reading: number; source: string }> = [];
+
+  for (const activity of input.activities) {
+    if (activity.status === "completed" && (activity.odometer_start == null || activity.odometer_end == null)) {
+      issues.push({
+        code: "activity_missing_odometer", severity: "warning", vehicleId: activity.vehicle_id,
+        message: "Actividade concluída sem leitura inicial e/ou final do odómetro.",
+      });
+    }
+    if (activity.odometer_start != null && activity.started_at) {
+      const occurredAt = Date.parse(activity.started_at);
+      if (Number.isFinite(occurredAt) && Number.isFinite(activity.odometer_start)) {
+        events.push({ vehicleId: activity.vehicle_id, occurredAt, reading: activity.odometer_start, source: "início de actividade" });
+      }
+    }
+    if (activity.odometer_end != null && activity.completed_at) {
+      const occurredAt = Date.parse(activity.completed_at);
+      if (Number.isFinite(occurredAt) && Number.isFinite(activity.odometer_end)) {
+        events.push({ vehicleId: activity.vehicle_id, occurredAt, reading: activity.odometer_end, source: "fim de actividade" });
+      }
+    }
+  }
+
+  for (const fuel of input.fuelRecords) {
+    const occurredAt = Date.parse(fuel.filled_at);
+    if (Number.isFinite(occurredAt) && Number.isFinite(fuel.odometer_reading)) {
+      events.push({ vehicleId: fuel.vehicle_id, occurredAt, reading: fuel.odometer_reading, source: "abastecimento" });
+    }
+  }
+  for (const order of input.maintenanceOrders) {
+    if (order.odometer_reading == null) continue;
+    const occurredAt = Date.parse(order.opened_at || order.created_at);
+    if (Number.isFinite(occurredAt) && Number.isFinite(order.odometer_reading)) {
+      events.push({ vehicleId: order.vehicle_id, occurredAt, reading: order.odometer_reading, source: "manutenção" });
+    }
+  }
+
+  const byVehicle = new Map<string, typeof events>();
+  for (const event of events) {
+    const list = byVehicle.get(event.vehicleId) ?? [];
+    list.push(event);
+    byVehicle.set(event.vehicleId, list);
+  }
+  for (const [vehicleId, vehicleEvents] of byVehicle) {
+    vehicleEvents.sort((a, b) => a.occurredAt - b.occurredAt);
+    for (let index = 1; index < vehicleEvents.length; index += 1) {
+      const previous = vehicleEvents[index - 1];
+      const current = vehicleEvents[index];
+      if (current.reading < previous.reading) {
+        issues.push({
+          code: "odometer_regression", severity: "error", vehicleId,
+          message: `Odómetro decrescente: ${current.reading} km em ${current.source}, abaixo dos ${previous.reading} km registados anteriormente.`,
+        });
+      }
+    }
+  }
+
+  for (const record of input.financialRecords) {
+    if (record.status === "voided") continue;
+    if (!record.vehicle_id || !record.activity_id) {
+      issues.push({
+        code: "financial_without_activity", severity: "warning", vehicleId: record.vehicle_id,
+        message: "Movimento financeiro sem associação completa a viatura e actividade.",
+      });
+    }
+    if (record.source_type === "payment" && record.payment_status !== "succeeded") {
+      issues.push({
+        code: "payment_not_settled", severity: "error", vehicleId: record.vehicle_id,
+        message: "Movimento ligado a pagamento sem confirmação de liquidação pelo provedor.",
+      });
+    }
+  }
+
+  return issues;
 }
