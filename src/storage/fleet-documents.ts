@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { completeFleetDocumentUpload, getFleetDocumentUploadJob, listAllFleetDocumentUploadJobs, listFleetDocumentUploadJobs, markFleetDocumentUploadAttempt, persistFleetDocumentFile } from "./fleet-document-queue";
+import { cacheFleetDocuments, listCachedFleetDocuments } from "./fleet-document-cache";
 
 export const FLEET_DOCUMENT_BUCKET = "fleet-documents";
 export const FLEET_DOCUMENT_MAX_BYTES = 15 * 1024 * 1024;
@@ -113,8 +114,17 @@ export async function listFleetDocuments(
     if (filter.driverId) query = query.eq("driver_id", filter.driverId);
     const { data, error } = await query;
     if (error) remoteError = error;
-    else remoteRows = (data ?? []) as FleetDocument[];
+    else {
+      remoteRows = (data ?? []) as FleetDocument[];
+      if (actorId) {
+        try { await cacheFleetDocuments(organizationId, actorId, remoteRows); }
+        catch { /* A cache failure must not hide authoritative online results. */ }
+      }
+    }
   }
+  const cachedRows = actorId
+    ? await listCachedFleetDocuments(organizationId, actorId, filter)
+    : [];
   const localJobs = actorId
     ? await listAllFleetDocumentUploadJobs(organizationId, actorId, 100)
     : [];
@@ -127,11 +137,17 @@ export async function listFleetDocuments(
     }))
     .filter((document) => !filter.vehicleId || document.vehicle_id === filter.vehicleId)
     .filter((document) => !filter.driverId || document.driver_id === filter.driverId);
-  const byId = new Map(remoteRows.map((document) => [document.id, document]));
+  // Server rows are authoritative; the cache fills offline gaps; pending local
+  // uploads are included last only when no server/cache version exists.
+  const byId = new Map<string, FleetDocument>();
+  for (const document of cachedRows) byId.set(document.id, document);
   for (const document of localRows) if (!byId.has(document.id)) byId.set(document.id, document);
+  for (const document of remoteRows) byId.set(document.id, document);
   const combined = [...byId.values()].sort((a, b) => b.uploaded_at.localeCompare(a.uploaded_at));
   if (remoteError && combined.length === 0) throw remoteError;
-  if (!client && combined.length === 0) throw new Error("A ligação ao servidor não está disponível.");
+  if (!client && combined.length === 0 && localJobs.length === 0) {
+    return [];
+  }
   return combined;
 }
 
