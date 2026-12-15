@@ -180,3 +180,47 @@ export async function completeFleetDocumentUpload(
   );
   if (row?.local_uri) await FileSystem.deleteAsync(row.local_uri, { idempotent: true });
 }
+
+/**
+ * Check whether a queued binary still exists in app-private storage and
+ * matches the size recorded before the first upload attempt.
+ */
+export async function inspectFleetDocumentUploadFile(
+  documentId: string, organizationId: string, actorId: string,
+): Promise<{ exists: boolean; sizeMatches: boolean }> {
+  const job = await getFleetDocumentUploadJob(documentId, organizationId, actorId);
+  if (!job) return { exists: false, sizeMatches: false };
+  try {
+    const FileSystem = await import("expo-file-system/legacy");
+    const info = await FileSystem.getInfoAsync(job.localUri);
+    return {
+      exists: info.exists,
+      sizeMatches: info.exists && info.size === job.fileSizeBytes,
+    };
+  } catch {
+    return { exists: false, sizeMatches: false };
+  }
+}
+
+/**
+ * Restore a missing/corrupt local copy without changing its server metadata or
+ * document UUID. The replacement must match the original filename, MIME type
+ * and byte length; the normal upload path performs a second content check.
+ */
+export async function restoreFleetDocumentUploadFile(input: {
+  documentId: string; organizationId: string; actorId: string; sourceUri: string;
+  fileName: string; contentType: string; fileSizeBytes: number;
+}): Promise<FleetDocumentUploadJob> {
+  const job = await getFleetDocumentUploadJob(input.documentId, input.organizationId, input.actorId);
+  if (!job || !job.metadata) throw new Error("A fila local deste documento não contém metadados suficientes para recuperação.");
+  if (input.fileName !== job.fileName || input.contentType !== job.contentType
+      || input.fileSizeBytes !== job.fileSizeBytes) {
+    throw new Error("O ficheiro seleccionado não corresponde ao original. Confirme o nome, formato e tamanho.");
+  }
+  return persistFleetDocumentFile({
+    documentId: job.documentId, organizationId: job.organizationId, actorId: job.actorId,
+    sourceUri: input.sourceUri, fileName: job.fileName, contentType: job.contentType,
+    fileSizeBytes: job.fileSizeBytes, metadata: job.metadata,
+  });
+}
+
