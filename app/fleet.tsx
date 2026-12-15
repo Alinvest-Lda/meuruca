@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  ActivityIndicator, AppState, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as DocumentPicker from "expo-document-picker";
@@ -255,7 +255,13 @@ export default function FleetScreen() {
     let active = true;
     const refreshDocuments = async () => {
       try {
-        // Recover persisted binary uploads whenever the document workspace opens.
+        // Create/sync operations first: document metadata may reference a
+        // vehicle or driver that is still waiting in the general offline queue.
+        try {
+          await synchronizeOfflineQueue(
+            organizationId, userId, createSupabaseOfflineSyncTransport(supabase, userId), { limit: 20 },
+          );
+        } catch { /* Keep cached documents visible; queued operations remain recoverable. */ }
         await synchronizeQueuedFleetDocumentUploads(supabase, organizationId, userId, 10);
         const rows = await listFleetDocuments(supabase, organizationId, {}, userId);
         if (active) { setFleetDocuments(rows); setDocumentLoadError(""); }
