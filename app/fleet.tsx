@@ -26,7 +26,7 @@ import { getOfflineQueueCounts } from "@/storage/offline-queue";
 import { synchronizeOfflineQueue } from "@/storage/offline-sync";
 import { createSupabaseOfflineSyncTransport } from "@/storage/supabase-offline-transport";
 import { saveFleetCreate } from "@/storage/fleet-offline-create";
-import { classifyFleetDocumentExpiry, createFleetDocument, createFleetDocumentSignedUrl, listFleetDocuments, uploadPendingFleetDocument } from "@/storage/fleet-documents";
+import { classifyFleetDocumentExpiry, createFleetDocument, createFleetDocumentSignedUrl, listFleetDocuments, synchronizeQueuedFleetDocumentUploads, uploadPendingFleetDocument } from "@/storage/fleet-documents";
 import type { FleetDocument, FleetDocumentEntityType, FleetDocumentType } from "@/storage/fleet-documents";
 
 type Tab = "vehicles" | "drivers" | "activities" | "maintenance" | "incidents" | "finance" | "daily" | "documents";
@@ -251,12 +251,21 @@ export default function FleetScreen() {
   }, [organizationId, reload]);
 
   useEffect(() => {
-    if (tab !== "documents" || !supabase || !organizationId) return;
+    if (tab !== "documents" || !supabase || !organizationId || !userId) return;
     let active = true;
-    listFleetDocuments(supabase, organizationId).then((rows) => { if (active) { setFleetDocuments(rows); setDocumentLoadError(""); } })
-      .catch((error) => { if (active) setDocumentLoadError(error instanceof Error ? error.message : "Não foi possível carregar os documentos."); });
+    const refreshDocuments = async () => {
+      try {
+        // Recover persisted binary uploads whenever the document workspace opens.
+        await synchronizeQueuedFleetDocumentUploads(supabase, organizationId, userId, 10);
+        const rows = await listFleetDocuments(supabase, organizationId);
+        if (active) { setFleetDocuments(rows); setDocumentLoadError(""); }
+      } catch (error) {
+        if (active) setDocumentLoadError(error instanceof Error ? error.message : "Não foi possível carregar os documentos.");
+      }
+    };
+    void refreshDocuments();
     return () => { active = false; };
-  }, [tab, organizationId]);
+  }, [tab, organizationId, userId]);
 
   useEffect(() => {
     if (!supabase || !organizationId) return;
