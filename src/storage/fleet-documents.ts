@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { completeFleetDocumentUpload, listAllFleetDocumentUploadJobs, listFleetDocumentUploadJobs, markFleetDocumentUploadAttempt, persistFleetDocumentFile } from "./fleet-document-queue";
+import { completeFleetDocumentUpload, getFleetDocumentUploadJob, listAllFleetDocumentUploadJobs, listFleetDocumentUploadJobs, markFleetDocumentUploadAttempt, persistFleetDocumentFile } from "./fleet-document-queue";
 
 export const FLEET_DOCUMENT_BUCKET = "fleet-documents";
 export const FLEET_DOCUMENT_MAX_BYTES = 15 * 1024 * 1024;
@@ -259,12 +259,15 @@ export async function uploadPendingFleetDocument(
 
 export async function synchronizeQueuedFleetDocumentUploads(
   client: SupabaseClient | null, organizationId: string, actorId: string, limit = 10, force = false,
-): Promise<{ scanned: number; uploaded: number; failed: number }> {
+  targetDocumentId?: string,
+): Promise<{ scanned: number; uploaded: number; failed: number; uploadedIds: string[]; failedIds: string[] }> {
   if (!client) throw new Error("A ligação ao servidor não está disponível.");
-  const jobs = force
-    ? await listAllFleetDocumentUploadJobs(organizationId, actorId, limit)
-    : await listFleetDocumentUploadJobs(organizationId, actorId, limit);
-  const result = { scanned: jobs.length, uploaded: 0, failed: 0 };
+  const jobs = targetDocumentId
+    ? [await getFleetDocumentUploadJob(targetDocumentId, organizationId, actorId)].filter((job): job is NonNullable<typeof job> => job !== null)
+    : force
+      ? await listAllFleetDocumentUploadJobs(organizationId, actorId, limit)
+      : await listFleetDocumentUploadJobs(organizationId, actorId, limit);
+  const result = { scanned: jobs.length, uploaded: 0, failed: 0, uploadedIds: [] as string[], failedIds: [] as string[] };
   for (const job of jobs) {
     try {
       let { data: document, error } = await client.from("fleet_documents").select("*")
@@ -287,6 +290,7 @@ export async function synchronizeQueuedFleetDocumentUploads(
       if (typedDocument.upload_status === "available") {
         await completeFleetDocumentUpload(job.documentId, organizationId, actorId);
         result.uploaded += 1;
+        result.uploadedIds.push(job.documentId);
         continue;
       }
       await uploadPendingFleetDocument(client, typedDocument, {
@@ -294,10 +298,12 @@ export async function synchronizeQueuedFleetDocumentUploads(
       });
       await completeFleetDocumentUpload(job.documentId, organizationId, actorId);
       result.uploaded += 1;
+      result.uploadedIds.push(job.documentId);
     } catch (error) {
       await markFleetDocumentUploadAttempt(job.documentId, organizationId, actorId,
         error instanceof Error ? error.message : "Falha desconhecida no envio.");
       result.failed += 1;
+      result.failedIds.push(job.documentId);
     }
   }
   return result;
