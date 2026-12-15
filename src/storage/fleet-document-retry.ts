@@ -20,13 +20,18 @@ export function isFleetDocumentRetryDue(
 }
 
 
+function normalizeRecoveryFileName(value: string): string {
+  const base = value.split(/[\\/]/).pop()?.trim() || "documento";
+  return base.normalize("NFKC").replace(/[^a-zA-Z0-9._-]+/g, "_").replace(/^\\.+/, "");
+}
+
 export function matchesFleetDocumentRecovery(input: {
   expectedName: string; expectedContentType: string; expectedSizeBytes: number;
   selectedName: string; selectedContentType: string; selectedSizeBytes: number;
 }): boolean {
   return Boolean(input.expectedName && input.expectedContentType)
     && Number.isSafeInteger(input.expectedSizeBytes) && input.expectedSizeBytes > 0
-    && input.selectedName === input.expectedName
+    && normalizeRecoveryFileName(input.selectedName) === input.expectedName
     && input.selectedContentType.toLowerCase() === input.expectedContentType.toLowerCase()
     && input.selectedSizeBytes === input.expectedSizeBytes;
 }
