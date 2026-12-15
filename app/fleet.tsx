@@ -312,11 +312,11 @@ export default function FleetScreen() {
 
   const retryFleetDocument = (document: FleetDocument) => runSave(async () => {
     if (!supabase || !organizationId || !userId) throw new Error("A sessão ou organização não está disponível.");
-    const result = await synchronizeQueuedFleetDocumentUploads(supabase, organizationId, userId, 100, true);
+    const result = await synchronizeQueuedFleetDocumentUploads(supabase, organizationId, userId, 1, true, document.id);
     setFleetDocuments(await listFleetDocuments(supabase, organizationId, {}, userId));
-    if (result.uploaded > 0) return "Sincronização concluída. " + result.uploaded + " documento(s) confirmado(s), incluindo os pendentes de " + document.file_name + " se aplicável.";
-    if (result.failed > 0) return "O documento continua guardado neste dispositivo. A sincronização será repetida quando a ligação estiver disponível.";
-    throw new Error("Não foi encontrada uma cópia local recuperável. Volte a seleccionar o ficheiro para o carregar.");
+    if (result.uploadedIds.includes(document.id)) return "O documento " + document.file_name + " foi sincronizado e confirmado no servidor.";
+    if (result.failedIds.includes(document.id)) return "O documento continua guardado neste dispositivo. A tentativa falhou e será repetida segundo a política de recuperação.";
+    throw new Error("Não foi encontrada uma cópia local recuperável deste documento. Volte a seleccionar o ficheiro para o carregar.");
   }, "Sincronização de documentos concluída.");
 
   const saveIncident = () => runSave(async () => {
