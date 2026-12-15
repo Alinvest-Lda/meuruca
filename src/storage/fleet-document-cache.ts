@@ -33,7 +33,7 @@ export async function cacheFleetDocuments(
   const db = await database();
   await db.withTransactionAsync(async () => {
     for (const document of documents) {
-      if (document.organization_id !== organizationId || document.uploaded_by !== actorId) continue;
+      if (document.organization_id !== organizationId) continue;
       await db.runAsync(
         `INSERT INTO fleet_document_cache(document_id,organization_id,actor_id,document_json,cached_at)
          VALUES(?,?,?,?,?)
