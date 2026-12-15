@@ -127,8 +127,13 @@ export function validateFinancialAttributionInput(input: {
   description: string;
 }): void {
   validateFinancialPurpose(input.recordType, input.purposeCode);
-  if (!Number.isFinite(input.amount) || input.amount <= 0) {
-    throw new Error("O montante deve ser superior a zero.");
+  // PostgreSQL stores MZN amounts as numeric(18,2). Reject values that
+  // would be rounded by the database or cannot be represented as safe cents.
+  const cents = Math.round(input.amount * 100);
+  if (!Number.isFinite(input.amount) || input.amount <= 0
+      || !Number.isSafeInteger(cents)
+      || Math.abs(input.amount * 100 - cents) > 1e-7) {
+    throw new Error("O montante deve ser superior a zero e ter no máximo duas casas decimais.");
   }
   if (input.description.trim().length < 3 || input.description.trim().length > 500) {
     throw new Error("A descrição deve ter entre 3 e 500 caracteres.");
