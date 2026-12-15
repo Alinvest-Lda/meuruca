@@ -28,7 +28,7 @@ Implementado no ramo:
 - Autenticação alternativa por telefone/OTP no cliente e sincronização do telefone no perfil.
 - Painel de saúde da frota, alertas operacionais e indicadores de custos directos.
 
-A cadeia completa de migrations e os testes SQL/RLS passaram em base Supabase descartável. Os workflows #48948227302 (push) e #48948232456 (pull request) confirmaram também TypeScript, Jest e build Web. Permanecem: teste real de SMS, validação em dispositivos Android, anexos binários e Storage, calendário operacional mais completo, relatórios exportáveis e validação funcional ponta a ponta.
+A cadeia completa de migrations e os testes SQL/RLS passaram em base Supabase descartável. Os workflows #48948227302 (push) e #48948232456 (pull request) confirmaram também TypeScript, Jest e build Web. Permanecem: teste real de SMS, validação em dispositivos Android, calendário operacional mais completo, relatórios exportáveis e validação funcional ponta a ponta. A gestão documental com Storage privado, metadados imutáveis, isolamento por organização e validação de migrations/RLS passou na CI #49147509334.
 
 ## M3 — 22%
 
@@ -40,7 +40,7 @@ Faltam a experiência financeira completa na app, contratos/reservas/comprovativ
 
 Existe fila SQLite local com idempotência, isolamento por organização e utilizador, aquisição condicional, transições de estado, recuperação de operações abandonadas e contagem por estado. O executor tem backoff exponencial, limite de tentativas e prioridade a novos registos. Rejeições definitivas do servidor (permissão, validação, conflito/idempotência e tipos inválidos) são isoladas para revisão manual e não entram em ciclos de retry. A contagem local separa rejeições permanentes de falhas temporárias e apresenta aviso próprio no ecrã de frota; falhas transitórias continuam sujeitas ao backoff. Os sete formulários de criação usam RPC idempotente com fallback local em falhas transitórias; a RPC valida membership, subscrição, propriedade dos registos referenciados e identidade do autor, e não permite replay de recibos por outro membro. Os workflows #48948227302 (push) e #48948232456 (pull request) confirmaram TypeScript, Jest, build Web, cadeia completa de migrations e testes SQL/smoke/security.
 
-Ainda faltam resolução de conflitos em edição/remoção, anexos/documentos, sincronização de ficheiros, notificações/automação, monitorização operacional, relatórios avançados e validação real em Android/Web.
+A gestão de anexos já tem uma fila binária local SQLite: cópia durável para a pasta privada da aplicação, isolamento por organização/utilizador, reenvio idempotente, recuperação ao reabrir o separador de documentos e backoff exponencial limitado a oito tentativas. A implementação foi adicionada, mas aguarda confirmação da CI #49623601300. Ainda faltam resolução de conflitos em remoção, notificações/automação, monitorização operacional, relatórios avançados e validação real em Android/Web.
 
 ## M1 — 52% (fecho integrado)
 
@@ -55,6 +55,8 @@ Continuam pendentes teste real de OTP SMS, validação em Android, revisão fina
 - `f1ac5c0`: transições da fila offline protegidas por organização.
 - `c54473e`: documentação das transições da fila offline por organização.
 - Workflows #48948227302 (push) e #48948232456 (pull request): quality e database concluídos com sucesso, incluindo typecheck, Jest, build Web, migrations completas e testes SQL/RLS.
+- Commit `7623c75f`: correcção do fixture SQL de documentos; workflow #49147509334 passou quality e database, incluindo TypeScript, Jest, build Web, migrations e testes SQL/RLS.
+- Commits `befb5e5` a `d73dfa3`: fila binária persistente de documentos, recuperação de uploads pendentes ao abrir a área documental, isolamento por organização/utilizador, limpeza do ficheiro local apenas após confirmação remota e backoff exponencial com limite de oito tentativas. CI #49623601300 em execução.
 - Rejeições permanentes ficam isoladas e são contadas separadamente das falhas temporárias na interface da frota.
 - Edição de viaturas e motoristas protegida por controlo optimista de concorrência (`updated_at`): uma gravação baseada numa versão antiga é recusada com instrução para actualizar e reaplicar, em vez de sobrescrever alterações de outro utilizador.
 - Transições de ordens de manutenção e ocorrências também passaram a exigir a versão `updated_at` actualmente carregada. As actualizações condicionais impedem que dois operadores sobrescrevam estados ou resoluções; conflitos exigem actualizar a lista e confirmar novamente.
