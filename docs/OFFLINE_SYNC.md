@@ -50,3 +50,11 @@ O transporte é injectado para manter os testes independentes da rede. A resolu�
 - `offline-queue.test.ts`: validação de entradas e obrigatoriedade da identidade do utilizador.
 - `offline-sync.test.ts`: backoff, elegibilidade, envio idempotente, falha de transporte, isolamento por organização/utilizador e prevenção de starvation por retries adiados.
 - A execução #48947188912 confirmou migrations e testes SQL/RLS, mas falhou no typecheck por duas assinaturas desactualizadas nos testes, já corrigidas. Foram acrescentados testes para troca de conta, isolamento de idempotência entre membros da mesma organização e referências de viaturas entre organizações. A nova execução do CI deverá validar TypeScript, Jest, build Web e a cadeia SQL completa.
+
+
+## Cache offline de documentos (M2)
+- A listagem online guarda em SQLite os metadados devolvidos pela consulta autenticada e limitada à organização.
+- Quando a rede falha, a listagem combina cache local e uploads pendentes, isolando sempre por organização e utilizador.
+- O cache contém metadados, não os binários; abrir/transferir o ficheiro continua a exigir conectividade e URL assinado.
+- Os registos remotos prevalecem sobre cache antigo; uploads pendentes não substituem registos remotos.
+- A sincronização de documentos continua dependente de as entidades referenciadas já existirem no servidor. O executor global de operações deve correr antes do upload dos documentos; a fila de documentos não cria nem sincroniza viaturas/motoristas por si só.
