@@ -27,6 +27,7 @@ import { synchronizeOfflineQueue } from "@/storage/offline-sync";
 import { createSupabaseOfflineSyncTransport } from "@/storage/supabase-offline-transport";
 import { saveFleetCreate } from "@/storage/fleet-offline-create";
 import { classifyFleetDocumentExpiry, createFleetDocument, createFleetDocumentSignedUrl, listFleetDocuments, synchronizeQueuedFleetDocumentUploads } from "@/storage/fleet-documents";
+import { inspectFleetDocumentUploadFile, restoreFleetDocumentUploadFile } from "@/storage/fleet-document-queue";
 import type { FleetDocument, FleetDocumentEntityType, FleetDocumentType } from "@/storage/fleet-documents";
 
 type Tab = "vehicles" | "drivers" | "activities" | "maintenance" | "incidents" | "finance" | "daily" | "documents";
@@ -325,11 +326,22 @@ export default function FleetScreen() {
 
   const retryFleetDocument = (document: FleetDocument) => runSave(async () => {
     if (!supabase || !organizationId || !userId) throw new Error("A sessão ou organização não está disponível.");
+    const health = await inspectFleetDocumentUploadFile(document.id, organizationId, userId);
+    if (!health.exists || !health.sizeMatches) {
+      const picked = await DocumentPicker.getDocumentAsync({ type: ["application/pdf","image/jpeg","image/png","image/webp"], copyToCacheDirectory: true, multiple: false });
+      if (picked.canceled) return "Recuperação cancelada. O documento continua pendente e os metadados foram preservados.";
+      const asset = picked.assets?.[0];
+      if (!asset || !asset.size || !asset.mimeType) throw new Error("Não foi possível validar o ficheiro seleccionado para recuperação.");
+      await restoreFleetDocumentUploadFile({
+        documentId: document.id, organizationId, actorId: userId, sourceUri: asset.uri,
+        fileName: asset.name, contentType: asset.mimeType, fileSizeBytes: asset.size,
+      });
+    }
     const result = await synchronizeQueuedFleetDocumentUploads(supabase, organizationId, userId, 1, true, document.id);
     setFleetDocuments(await listFleetDocuments(supabase, organizationId, {}, userId));
-    if (result.uploadedIds.includes(document.id)) return "O documento " + document.file_name + " foi sincronizado e confirmado no servidor.";
-    if (result.failedIds.includes(document.id)) return "O documento continua guardado neste dispositivo. A tentativa falhou e será repetida segundo a política de recuperação.";
-    throw new Error("Não foi encontrada uma cópia local recuperável deste documento. Volte a seleccionar o ficheiro para o carregar.");
+    if (result.uploadedIds.includes(document.id)) return "O documento " + document.file_name + " foi recuperado, sincronizado e confirmado no servidor.";
+    if (result.failedIds.includes(document.id)) return "A cópia local foi verificada, mas o envio falhou. O documento continua na fila para nova tentativa.";
+    throw new Error("Não foi encontrada uma cópia local recuperável deste documento.");
   }, "Sincronização de documentos concluída.");
 
   const saveIncident = () => runSave(async () => {
