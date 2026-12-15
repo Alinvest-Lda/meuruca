@@ -59,7 +59,7 @@ describe("fleet document local-file recovery", () => {
       ...original, expectedName: "livrete_comprovativo.pdf", selectedName: "Livrete comprovativo.pdf",
     })).toBe(true);
     expect(matchesFleetDocumentRecovery({
-      ...original, expectedName: "carta_de_conducao.pdf", selectedName: "carta de condução.pdf",
+      ...original, expectedName: "carta_de_conduc_o.pdf", selectedName: "carta de condução.pdf",
     })).toBe(true);
   });
 });
