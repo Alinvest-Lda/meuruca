@@ -111,6 +111,44 @@ describe("fleet operational-to-financial contract", () => {
     expect(issues.some((issue) => issue.severity === "warning")).toBe(true);
   });
 
+  it("detects odometer regressions across successive activities", () => {
+    const nextActivity: FleetActivity = {
+      ...activity,
+      id: "activity-2",
+      started_at: "2026-12-10T11:00:00.000Z",
+      completed_at: "2026-12-10T12:00:00.000Z",
+      odometer_start: 12030,
+      odometer_end: 12045,
+    };
+    const issues = analyzeFleetOperationalDiscrepancies({
+      activities: [activity, nextActivity],
+      fuelRecords: [],
+      maintenanceOrders: [],
+      financialRecords: [],
+    });
+
+    expect(issues.some((issue) => issue.code === "odometer_regression"
+      && issue.severity === "error" && issue.vehicleId === "vehicle-1")).toBe(true);
+  });
+
+  it("warns when a completed activity has no odometer readings", () => {
+    const incomplete: FleetActivity = {
+      ...activity,
+      id: "activity-without-odometer",
+      odometer_start: null,
+      odometer_end: null,
+    };
+    const issues = analyzeFleetOperationalDiscrepancies({
+      activities: [incomplete],
+      fuelRecords: [],
+      maintenanceOrders: [],
+      financialRecords: [],
+    });
+
+    expect(issues.some((issue) => issue.code === "activity_missing_odometer"
+      && issue.severity === "warning")).toBe(true);
+  });
+
   it("flags provider payments that have not reached succeeded state", () => {
     const unsettled = {
       ...income,
