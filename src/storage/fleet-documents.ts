@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { completeFleetDocumentUpload, listFleetDocumentUploadJobs, markFleetDocumentUploadAttempt, persistFleetDocumentFile } from "./fleet-document-queue";
+import { completeFleetDocumentUpload, listAllFleetDocumentUploadJobs, listFleetDocumentUploadJobs, markFleetDocumentUploadAttempt, persistFleetDocumentFile } from "./fleet-document-queue";
 
 export const FLEET_DOCUMENT_BUCKET = "fleet-documents";
 export const FLEET_DOCUMENT_MAX_BYTES = 15 * 1024 * 1024;
@@ -99,18 +99,40 @@ export async function listFleetDocuments(
   client: SupabaseClient | null,
   organizationId: string,
   filter: { vehicleId?: string; driverId?: string } = {},
+  actorId?: string,
 ): Promise<FleetDocument[]> {
-  if (!client) throw new Error("A ligação ao servidor não está disponível.");
   if (!organizationId.trim()) throw new Error("A organização é obrigatória.");
   if (filter.vehicleId && filter.driverId) throw new Error("Seleccione apenas uma entidade.");
-  let query = client.from("fleet_documents").select("*")
-    .eq("organization_id", organizationId)
-    .order("uploaded_at", { ascending: false });
-  if (filter.vehicleId) query = query.eq("vehicle_id", filter.vehicleId);
-  if (filter.driverId) query = query.eq("driver_id", filter.driverId);
-  const { data, error } = await query;
-  if (error) throw error;
-  return (data ?? []) as FleetDocument[];
+  let remoteRows: FleetDocument[] = [];
+  let remoteError: unknown = null;
+  if (client) {
+    let query = client.from("fleet_documents").select("*")
+      .eq("organization_id", organizationId)
+      .order("uploaded_at", { ascending: false });
+    if (filter.vehicleId) query = query.eq("vehicle_id", filter.vehicleId);
+    if (filter.driverId) query = query.eq("driver_id", filter.driverId);
+    const { data, error } = await query;
+    if (error) remoteError = error;
+    else remoteRows = (data ?? []) as FleetDocument[];
+  }
+  const localJobs = actorId
+    ? await listAllFleetDocumentUploadJobs(organizationId, actorId, 100)
+    : [];
+  const localRows = localJobs
+    .filter((job) => job.metadata)
+    .map((job) => ({
+      ...(job.metadata as unknown as FleetDocument),
+      uploaded_at: String(job.metadata?.uploaded_at || job.updatedAt),
+      upload_status: "pending" as const,
+    }))
+    .filter((document) => !filter.vehicleId || document.vehicle_id === filter.vehicleId)
+    .filter((document) => !filter.driverId || document.driver_id === filter.driverId);
+  const byId = new Map(remoteRows.map((document) => [document.id, document]));
+  for (const document of localRows) if (!byId.has(document.id)) byId.set(document.id, document);
+  const combined = [...byId.values()].sort((a, b) => b.uploaded_at.localeCompare(a.uploaded_at));
+  if (remoteError && combined.length === 0) throw remoteError;
+  if (!client && combined.length === 0) throw new Error("A ligação ao servidor não está disponível.");
+  return combined;
 }
 
 export async function createFleetDocument(
@@ -133,12 +155,16 @@ export async function createFleetDocument(
   if (input.issuedOn && input.expiresOn && input.expiresOn < input.issuedOn) {
     throw new Error("A validade não pode ser anterior à data de emissão.");
   }
-  const { data: auth, error: authError } = await client.auth.getUser();
+  // getSession reads the locally persisted session and does not require a fresh
+  // network round-trip, allowing the document to be queued while disconnected.
+  const { data: auth, error: authError } = await client.auth.getSession();
   if (authError) throw authError;
-  if (!auth.user) throw new Error("A sessão expirou. Inicie sessão novamente.");
+  if (!auth.session?.user) throw new Error("A sessão expirou. Inicie sessão novamente.");
 
+  const actorId = auth.session.user.id;
   const id = createId();
   const storagePath = `${input.organizationId}/${input.entityType}/${input.entityId}/${id}/${fileName}`;
+  const createdAt = new Date().toISOString();
   const row = {
     id,
     organization_id: input.organizationId,
@@ -152,31 +178,50 @@ export async function createFleetDocument(
     storage_path: storagePath,
     file_name: fileName,
     content_type: contentType,
-    file_size_bytes: input.file.size,
+    file_size_bytes: preparedFile.size as number,
     notes: input.notes?.trim() || null,
     replaces_document_id: input.replacesDocumentId || null,
-    uploaded_by: auth.user.id,
+    uploaded_by: actorId,
+    uploaded_at: createdAt,
+    upload_status: "pending" as const,
   };
-  const { data, error } = await client.from("fleet_documents").insert(row).select("*").single();
-  if (error) throw error;
-  if (!data) throw new Error("Não foi possível registar os metadados do documento.");
-  const document = data as FleetDocument;
+  // Persist the binary and its complete, idempotent metadata before attempting
+  // any remote operation. The UUID remains stable across app restarts/retries.
   const durable = await persistFleetDocumentFile({
-    documentId: document.id, organizationId: document.organization_id, actorId: auth.user.id,
-    sourceUri: preparedFile.uri, fileName: document.file_name, contentType: document.content_type,
-    fileSizeBytes: document.file_size_bytes,
+    documentId: id, organizationId: input.organizationId, actorId,
+    sourceUri: preparedFile.uri, fileName, contentType,
+    fileSizeBytes: row.file_size_bytes, metadata: row,
   });
+
   try {
+    const { data: existing, error: lookupError } = await client.from("fleet_documents")
+      .select("*").eq("id", id).eq("organization_id", input.organizationId)
+      .eq("uploaded_by", actorId).maybeSingle();
+    if (lookupError) throw lookupError;
+    let document: FleetDocument;
+    if (existing) document = existing as FleetDocument;
+    else {
+      const { data, error } = await client.from("fleet_documents").insert(row).select("*").single();
+      if (error) throw error;
+      if (!data) throw new Error("Não foi possível registar os metadados do documento.");
+      document = data as FleetDocument;
+    }
+    if (document.upload_status === "available") {
+      await completeFleetDocumentUpload(id, input.organizationId, actorId);
+      return document;
+    }
     await uploadPendingFleetDocument(client, document, {
       uri: durable.localUri, name: durable.fileName, mimeType: durable.contentType, size: durable.fileSizeBytes,
     });
-    await completeFleetDocumentUpload(document.id, document.organization_id, auth.user.id);
+    await completeFleetDocumentUpload(id, input.organizationId, actorId);
+    return { ...document, upload_status: "available" };
   } catch (error) {
-    await markFleetDocumentUploadAttempt(document.id, document.organization_id, auth.user.id,
-      error instanceof Error ? error.message : "Falha no carregamento do documento.");
-    throw error;
+    await markFleetDocumentUploadAttempt(id, input.organizationId, actorId,
+      error instanceof Error ? error.message : "Falha no envio; o documento ficou guardado neste dispositivo.");
+    // A failed remote insert/upload is not data loss: the document remains in
+    // SQLite + app-private storage and will be synchronised when connectivity returns.
+    return row as FleetDocument;
   }
-  return { ...document, upload_status: "available" };
 }
 
 export async function uploadPendingFleetDocument(
@@ -220,25 +265,29 @@ export async function synchronizeQueuedFleetDocumentUploads(
   const result = { scanned: jobs.length, uploaded: 0, failed: 0 };
   for (const job of jobs) {
     try {
-      const { data, error } = await client.from("fleet_documents").select("*")
+      let { data: document, error } = await client.from("fleet_documents").select("*")
         .eq("id", job.documentId).eq("organization_id", organizationId)
-        .eq("uploaded_by", actorId).eq("upload_status", "pending").maybeSingle();
+        .eq("uploaded_by", actorId).maybeSingle();
       if (error) throw error;
-      if (!data) {
-        // The server may already have confirmed the upload before the app closed.
-        const { data: completed, error: lookupError } = await client.from("fleet_documents")
-          .select("id").eq("id", job.documentId).eq("organization_id", organizationId)
-          .eq("uploaded_by", actorId).eq("upload_status", "available").maybeSingle();
-        if (lookupError) throw lookupError;
-        if (completed) {
-          await completeFleetDocumentUpload(job.documentId, organizationId, actorId);
-          result.uploaded += 1;
-          continue;
-        }
-        throw new Error("O registo pendente não está disponível para este utilizador.");
+      if (!document) {
+        if (!job.metadata) throw new Error("Os metadados locais não estão disponíveis para recuperar este documento.");
+        const inserted = await client.from("fleet_documents").insert(job.metadata).select("*").single();
+        if (inserted.error) {
+          // A previous interrupted attempt may already have inserted this UUID.
+          const recovered = await client.from("fleet_documents").select("*")
+            .eq("id", job.documentId).eq("organization_id", organizationId)
+            .eq("uploaded_by", actorId).maybeSingle();
+          if (recovered.error || !recovered.data) throw inserted.error;
+          document = recovered.data;
+        } else document = inserted.data;
       }
-      const document = data as FleetDocument;
-      await uploadPendingFleetDocument(client, document, {
+      const typedDocument = document as FleetDocument;
+      if (typedDocument.upload_status === "available") {
+        await completeFleetDocumentUpload(job.documentId, organizationId, actorId);
+        result.uploaded += 1;
+        continue;
+      }
+      await uploadPendingFleetDocument(client, typedDocument, {
         uri: job.localUri, name: job.fileName, mimeType: job.contentType, size: job.fileSizeBytes,
       });
       await completeFleetDocumentUpload(job.documentId, organizationId, actorId);
