@@ -1,4 +1,4 @@
-import { fleetDocumentRetryDelayMinutes, isFleetDocumentRetryDue } from "./fleet-document-queue";
+import { fleetDocumentRetryDelayMinutes, isFleetDocumentRetryDue } from "./fleet-document-retry";
 
 describe("fleet document upload retry policy", () => {
   const updatedAt = "2026-12-15T10:00:00.000Z";
