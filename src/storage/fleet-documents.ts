@@ -96,10 +96,11 @@ function assertEntityDocumentType(entityType: FleetDocumentEntityType, documentT
 }
 
 export async function listFleetDocuments(
-  client: SupabaseClient,
+  client: SupabaseClient | null,
   organizationId: string,
   filter: { vehicleId?: string; driverId?: string } = {},
 ): Promise<FleetDocument[]> {
+  if (!client) throw new Error("A ligação ao servidor não está disponível.");
   if (!organizationId.trim()) throw new Error("A organização é obrigatória.");
   if (filter.vehicleId && filter.driverId) throw new Error("Seleccione apenas uma entidade.");
   let query = client.from("fleet_documents").select("*")
@@ -212,8 +213,9 @@ export async function uploadPendingFleetDocument(
 
 
 export async function synchronizeQueuedFleetDocumentUploads(
-  client: SupabaseClient, organizationId: string, actorId: string, limit = 10,
+  client: SupabaseClient | null, organizationId: string, actorId: string, limit = 10,
 ): Promise<{ scanned: number; uploaded: number; failed: number }> {
+  if (!client) throw new Error("A ligação ao servidor não está disponível.");
   const jobs = await listFleetDocumentUploadJobs(organizationId, actorId, limit);
   const result = { scanned: jobs.length, uploaded: 0, failed: 0 };
   for (const job of jobs) {
