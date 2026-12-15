@@ -53,4 +53,13 @@ describe("fleet document local-file recovery", () => {
     expect(matchesFleetDocumentRecovery({ ...original, expectedSizeBytes: 0 })).toBe(false);
     expect(matchesFleetDocumentRecovery({ ...original, expectedName: "" })).toBe(false);
   });
+
+  it("normalizes picker filenames using the same safe-name convention", () => {
+    expect(matchesFleetDocumentRecovery({
+      ...original, expectedName: "livrete_comprovativo.pdf", selectedName: "Livrete comprovativo.pdf",
+    })).toBe(true);
+    expect(matchesFleetDocumentRecovery({
+      ...original, expectedName: "carta_de_conducao.pdf", selectedName: "carta de condução.pdf",
+    })).toBe(true);
+  });
 });
