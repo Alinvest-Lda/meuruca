@@ -138,8 +138,12 @@ export function validateFinancialAttributionInput(input: {
   if (input.description.trim().length < 3 || input.description.trim().length > 500) {
     throw new Error("A descrição deve ter entre 3 e 500 caracteres.");
   }
-  if ((input.sourceType === "payment") !== Boolean(input.paymentTransactionId)) {
+  const paymentId = input.paymentTransactionId?.trim() ?? "";
+  if ((input.sourceType === "payment") !== Boolean(paymentId)) {
     throw new Error("Associe um pagamento confirmado ou seleccione uma origem manual.");
+  }
+  if (paymentId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(paymentId)) {
+    throw new Error("A referência do pagamento deve ser um identificador válido.");
   }
 }
 
