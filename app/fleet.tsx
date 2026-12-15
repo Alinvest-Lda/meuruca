@@ -326,18 +326,25 @@ export default function FleetScreen() {
 
   const retryFleetDocument = (document: FleetDocument) => runSave(async () => {
     if (!supabase || !organizationId || !userId) throw new Error("A sessão ou organização não está disponível.");
+    // Reconcile with the server first: a previous upload may have succeeded
+    // even if the local completion/cleanup was interrupted.
+    let result = await synchronizeQueuedFleetDocumentUploads(supabase, organizationId, userId, 1, true, document.id);
+    if (result.uploadedIds.includes(document.id)) {
+      setFleetDocuments(await listFleetDocuments(supabase, organizationId, {}, userId));
+      return "O documento " + document.file_name + " já estava confirmado no servidor; a fila local foi reconciliada.";
+    }
     const health = await inspectFleetDocumentUploadFile(document.id, organizationId, userId);
     if (!health.exists || !health.sizeMatches) {
       const picked = await DocumentPicker.getDocumentAsync({ type: ["application/pdf","image/jpeg","image/png","image/webp"], copyToCacheDirectory: true, multiple: false });
       if (picked.canceled) return "Recuperação cancelada. O documento continua pendente e os metadados foram preservados.";
       const asset = picked.assets?.[0];
-      if (!asset || !asset.size || !asset.mimeType) throw new Error("Não foi possível validar o ficheiro seleccionado para recuperação.");
+      if (!asset?.size || !asset.mimeType) throw new Error("Não foi possível validar o ficheiro seleccionado para recuperação.");
       await restoreFleetDocumentUploadFile({
         documentId: document.id, organizationId, actorId: userId, sourceUri: asset.uri,
         fileName: asset.name, contentType: asset.mimeType, fileSizeBytes: asset.size,
       });
     }
-    const result = await synchronizeQueuedFleetDocumentUploads(supabase, organizationId, userId, 1, true, document.id);
+    result = await synchronizeQueuedFleetDocumentUploads(supabase, organizationId, userId, 1, true, document.id);
     setFleetDocuments(await listFleetDocuments(supabase, organizationId, {}, userId));
     if (result.uploadedIds.includes(document.id)) return "O documento " + document.file_name + " foi recuperado, sincronizado e confirmado no servidor.";
     if (result.failedIds.includes(document.id)) return "A cópia local foi verificada, mas o envio falhou. O documento continua na fila para nova tentativa.";
