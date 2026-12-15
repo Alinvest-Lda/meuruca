@@ -54,6 +54,7 @@ O transporte é injectado para manter os testes independentes da rede. A resolu�
 
 ## Cache offline de documentos (M2)
 - A listagem online guarda em SQLite os metadados devolvidos pela consulta autenticada e limitada à organização.
+- Apenas uma consulta completa (sem filtro por viatura/motorista) substitui o snapshot local; a substituição é transaccional e remove do cache os documentos que já não existem na resposta autorizada do servidor. Consultas filtradas nunca apagam partes do snapshot.
 - Quando a rede falha, a listagem combina cache local e uploads pendentes, isolando sempre por organização e utilizador.
 - O cache contém metadados, não os binários; abrir/transferir o ficheiro continua a exigir conectividade e URL assinado.
 - Os registos remotos prevalecem sobre cache antigo; uploads pendentes não substituem registos remotos.
