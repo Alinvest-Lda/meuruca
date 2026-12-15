@@ -38,6 +38,17 @@ describe("synchronizeFleetPendingWork", () => {
     expect(result.documentsSynced).toBe(false);
   });
 
+  it("holds document uploads when the operation batch leaves candidates unprocessed", async () => {
+    const synchronizeDocuments = jest.fn().mockResolvedValue(undefined);
+    await synchronizeFleetPendingWork({
+      synchronizeOperations: async () => ({ ...cleanResult, scanned: 30 }),
+      getQueueCounts: async () => ({ pending: 10 }),
+      includeDocuments: true,
+      synchronizeDocuments,
+    });
+    expect(synchronizeDocuments).not.toHaveBeenCalled();
+  });
+
   it("does not attempt document uploads outside the documents workflow", async () => {
     const synchronizeDocuments = jest.fn().mockResolvedValue(undefined);
     await synchronizeFleetPendingWork({
