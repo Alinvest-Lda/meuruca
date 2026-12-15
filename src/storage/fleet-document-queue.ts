@@ -134,6 +134,20 @@ export async function listAllFleetDocumentUploadJobs(
   return rows.map(mapRow);
 }
 
+export async function getFleetDocumentUploadJob(
+  documentId: string, organizationId: string, actorId: string,
+): Promise<FleetDocumentUploadJob | null> {
+  if (!documentId.trim() || !organizationId.trim() || !actorId.trim()) {
+    throw new Error("Documento, organização e utilizador são obrigatórios.");
+  }
+  const db = await database();
+  const row = await db.getFirstAsync<JobRow>(
+    "SELECT * FROM fleet_document_uploads WHERE document_id=? AND organization_id=? AND actor_id=?",
+    documentId, organizationId, actorId,
+  );
+  return row ? mapRow(row) : null;
+}
+
 export async function listFleetDocumentUploadJobs(
   organizationId: string, actorId: string, limit = 25,
 ): Promise<FleetDocumentUploadJob[]> {
