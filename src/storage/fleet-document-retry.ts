@@ -21,7 +21,7 @@ export function isFleetDocumentRetryDue(
 
 function normalizeRecoveryFileName(value: string): string {
   const base = value.split(/[\\/]/).pop()?.trim() || "documento";
-  return base.normalize("NFKC").replace(/[^a-zA-Z0-9._-]+/g, "_").replace(/^\\.+/, "").toLowerCase();
+  return base.normalize("NFKC").replace(/[^a-zA-Z0-9._-]+/g, "_").replace(/^[.]+/, "").toLowerCase();
 }
 
 export function matchesFleetDocumentRecovery(input: {
