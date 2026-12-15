@@ -18,8 +18,8 @@ describe("fleet document upload retry policy", () => {
 
   it("waits for the retry window", () => {
     const job = { attempts: 2, updatedAt };
-    expect(isFleetDocumentRetryDue(job, updated + 3 * 60_000)).toBe(false);
-    expect(isFleetDocumentRetryDue(job, updated + 4 * 60_000)).toBe(true);
+    expect(isFleetDocumentRetryDue(job, updated + 1 * 60_000)).toBe(false);
+    expect(isFleetDocumentRetryDue(job, updated + 2 * 60_000)).toBe(true);
   });
 
   it("stops automatic retries after eight attempts", () => {
