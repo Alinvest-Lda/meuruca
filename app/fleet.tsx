@@ -4,6 +4,7 @@ import {
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as DocumentPicker from "expo-document-picker";
+import * as Network from "expo-network";
 import { supabase } from "@/lib/supabase";
 import {
   closeFleetAssignment, completeFleetActivity, createFleetFinancialAttribution,
@@ -255,7 +256,11 @@ export default function FleetScreen() {
     const client = supabase;
     if (tab !== "documents" || !client || !organizationId || !userId) return;
     let active = true;
+    let refreshing = false;
+    let wasOnline = false;
     const refreshDocuments = async () => {
+      if (!active || refreshing) return;
+      refreshing = true;
       try {
         // Create/sync operations first: document metadata may reference a
         // vehicle or driver that is still waiting in the general offline queue.
@@ -269,14 +274,30 @@ export default function FleetScreen() {
         if (active) { setFleetDocuments(rows); setDocumentLoadError(""); }
       } catch (error) {
         if (active) setDocumentLoadError(error instanceof Error ? error.message : "Não foi possível carregar os documentos.");
+      } finally {
+        refreshing = false;
       }
     };
-    void refreshDocuments();
+    const checkInitialNetwork = async () => {
+      try {
+        const state = await Network.getNetworkStateAsync();
+        wasOnline = state.isConnected === true && state.isInternetReachable !== false;
+        if (wasOnline) void refreshDocuments();
+      } catch { wasOnline = false; }
+    };
+    void checkInitialNetwork();
+    const networkSubscription = Network.addNetworkStateListener((state) => {
+      const online = state.isConnected === true && state.isInternetReachable !== false;
+      const reconnected = online && !wasOnline;
+      wasOnline = online;
+      if (reconnected && active) void refreshDocuments();
+    });
     const appStateSubscription = AppState.addEventListener("change", (state) => {
       if (state === "active" && active) void refreshDocuments();
     });
     return () => {
       active = false;
+      networkSubscription.remove();
       appStateSubscription.remove();
     };
   }, [tab, organizationId, userId]);
