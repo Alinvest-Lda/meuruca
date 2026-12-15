@@ -122,12 +122,14 @@ export async function listFleetDocuments(
       }
     }
   }
-  const cachedRows = actorId
-    ? await listCachedFleetDocuments(organizationId, actorId, filter)
-    : [];
-  const localJobs = actorId
-    ? await listAllFleetDocumentUploadJobs(organizationId, actorId, 100)
-    : [];
+  let cachedRows: FleetDocument[] = [];
+  let localJobs: Awaited<ReturnType<typeof listAllFleetDocumentUploadJobs>> = [];
+  if (actorId) {
+    try { cachedRows = await listCachedFleetDocuments(organizationId, actorId, filter); }
+    catch { /* Keep online results usable if local SQLite is temporarily unavailable. */ }
+    try { localJobs = await listAllFleetDocumentUploadJobs(organizationId, actorId, 100); }
+    catch { /* Queue access is best-effort for the read path. */ }
+  }
   const localRows = localJobs
     .filter((job) => job.metadata)
     .map((job) => ({
