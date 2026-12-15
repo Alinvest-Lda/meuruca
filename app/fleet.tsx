@@ -270,7 +270,13 @@ export default function FleetScreen() {
       }
     };
     void refreshDocuments();
-    return () => { active = false; };
+    const appStateSubscription = AppState.addEventListener("change", (state) => {
+      if (state === "active" && active) void refreshDocuments();
+    });
+    return () => {
+      active = false;
+      appStateSubscription.remove();
+    };
   }, [tab, organizationId, userId]);
 
   useEffect(() => {
