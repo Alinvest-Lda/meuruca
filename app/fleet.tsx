@@ -251,7 +251,8 @@ export default function FleetScreen() {
   }, [organizationId, reload]);
 
   useEffect(() => {
-    if (tab !== "documents" || !supabase || !organizationId || !userId) return;
+    const client = supabase;
+    if (tab !== "documents" || !client || !organizationId || !userId) return;
     let active = true;
     const refreshDocuments = async () => {
       try {
@@ -259,11 +260,11 @@ export default function FleetScreen() {
         // vehicle or driver that is still waiting in the general offline queue.
         try {
           await synchronizeOfflineQueue(
-            organizationId, userId, createSupabaseOfflineSyncTransport(supabase, userId), { limit: 20 },
+            organizationId, userId, createSupabaseOfflineSyncTransport(client, userId), { limit: 20 },
           );
         } catch { /* Keep cached documents visible; queued operations remain recoverable. */ }
-        await synchronizeQueuedFleetDocumentUploads(supabase, organizationId, userId, 10);
-        const rows = await listFleetDocuments(supabase, organizationId, {}, userId);
+        await synchronizeQueuedFleetDocumentUploads(client, organizationId, userId, 10);
+        const rows = await listFleetDocuments(client, organizationId, {}, userId);
         if (active) { setFleetDocuments(rows); setDocumentLoadError(""); }
       } catch (error) {
         if (active) setDocumentLoadError(error instanceof Error ? error.message : "Não foi possível carregar os documentos.");
