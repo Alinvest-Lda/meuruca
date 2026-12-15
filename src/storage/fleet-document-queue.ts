@@ -1,5 +1,4 @@
-import * as SQLite from "expo-sqlite";
-import * as FileSystem from "expo-file-system/legacy";
+import type * as SQLite from "expo-sqlite";
 
 export interface FleetDocumentUploadJob {
   documentId: string;
@@ -25,6 +24,7 @@ let dbPromise: Promise<SQLite.SQLiteDatabase> | null = null;
 import { isFleetDocumentRetryDue } from "./fleet-document-retry";
 
 async function database(): Promise<SQLite.SQLiteDatabase> {
+  const SQLite = await import("expo-sqlite");
   if (!dbPromise) {
     dbPromise = SQLite.openDatabaseAsync("meuruca-offline.db").then(async (db) => {
       await db.execAsync(`
@@ -69,6 +69,7 @@ export async function persistFleetDocumentFile(input: {
       || input.fileSizeBytes < 1 || input.fileSizeBytes > 15 * 1024 * 1024) {
     throw new Error("O ficheiro não é válido para armazenamento offline.");
   }
+  const FileSystem = await import("expo-file-system/legacy");
   const root = FileSystem.documentDirectory;
   if (!root) throw new Error("O armazenamento permanente não está disponível neste dispositivo.");
   const folder = root + "fleet-document-uploads/";
@@ -129,6 +130,7 @@ export async function markFleetDocumentUploadAttempt(
 export async function completeFleetDocumentUpload(
   documentId: string, organizationId: string, actorId: string,
 ): Promise<void> {
+  const FileSystem = await import("expo-file-system/legacy");
   const db = await database();
   const row = await db.getFirstAsync<{ local_uri: string }>(
     "SELECT local_uri FROM fleet_document_uploads WHERE document_id=? AND organization_id=? AND actor_id=?",
