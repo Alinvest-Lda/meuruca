@@ -1,5 +1,5 @@
 import type * as SQLite from "expo-sqlite";
-import { isFleetDocumentRetryDue } from "./fleet-document-retry";
+import { isFleetDocumentRetryDue, matchesFleetDocumentRecovery } from "./fleet-document-retry";
 
 export interface FleetDocumentUploadJob {
   documentId: string;
@@ -213,8 +213,10 @@ export async function restoreFleetDocumentUploadFile(input: {
 }): Promise<FleetDocumentUploadJob> {
   const job = await getFleetDocumentUploadJob(input.documentId, input.organizationId, input.actorId);
   if (!job || !job.metadata) throw new Error("A fila local deste documento não contém metadados suficientes para recuperação.");
-  if (input.fileName !== job.fileName || input.contentType !== job.contentType
-      || input.fileSizeBytes !== job.fileSizeBytes) {
+  if (!matchesFleetDocumentRecovery({
+    expectedName: job.fileName, expectedContentType: job.contentType, expectedSizeBytes: job.fileSizeBytes,
+    selectedName: input.fileName, selectedContentType: input.contentType, selectedSizeBytes: input.fileSizeBytes,
+  })) {
     throw new Error("O ficheiro seleccionado não corresponde ao original. Confirme o nome, formato e tamanho.");
   }
   return persistFleetDocumentFile({
