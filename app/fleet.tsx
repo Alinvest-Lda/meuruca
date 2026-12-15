@@ -26,7 +26,7 @@ import { getOfflineQueueCounts } from "@/storage/offline-queue";
 import { synchronizeOfflineQueue } from "@/storage/offline-sync";
 import { createSupabaseOfflineSyncTransport } from "@/storage/supabase-offline-transport";
 import { saveFleetCreate } from "@/storage/fleet-offline-create";
-import { classifyFleetDocumentExpiry, createFleetDocument, createFleetDocumentSignedUrl, listFleetDocuments, synchronizeQueuedFleetDocumentUploads, uploadPendingFleetDocument } from "@/storage/fleet-documents";
+import { classifyFleetDocumentExpiry, createFleetDocument, createFleetDocumentSignedUrl, listFleetDocuments, synchronizeQueuedFleetDocumentUploads } from "@/storage/fleet-documents";
 import type { FleetDocument, FleetDocumentEntityType, FleetDocumentType } from "@/storage/fleet-documents";
 
 type Tab = "vehicles" | "drivers" | "activities" | "maintenance" | "incidents" | "finance" | "daily" | "documents";
@@ -314,7 +314,7 @@ export default function FleetScreen() {
     if (!supabase || !organizationId || !userId) throw new Error("A sessão ou organização não está disponível.");
     const result = await synchronizeQueuedFleetDocumentUploads(supabase, organizationId, userId, 100);
     setFleetDocuments(await listFleetDocuments(supabase, organizationId, {}, userId));
-    if (result.uploaded > 0) return "Sincronização concluída. " + result.uploaded + " documento(s) confirmado(s).";
+    if (result.uploaded > 0) return "Sincronização concluída. " + result.uploaded + " documento(s) confirmado(s), incluindo os pendentes de " + document.file_name + " se aplicável.";
     if (result.failed > 0) return "O documento continua guardado neste dispositivo. A sincronização será repetida quando a ligação estiver disponível.";
     throw new Error("Não foi encontrada uma cópia local recuperável. Volte a seleccionar o ficheiro para o carregar.");
   }, "Sincronização de documentos concluída.");
