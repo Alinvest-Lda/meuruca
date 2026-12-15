@@ -22,6 +22,21 @@ type JobRow = {
 
 let dbPromise: Promise<SQLite.SQLiteDatabase> | null = null;
 
+export function fleetDocumentRetryDelayMinutes(attempt: number): number {
+  if (!Number.isSafeInteger(attempt) || attempt < 1) throw new Error("A tentativa deve ser um inteiro positivo.");
+  return Math.min(2 ** (attempt - 1), 60);
+}
+
+export function isFleetDocumentRetryDue(
+  job: Pick<FleetDocumentUploadJob, "attempts" | "updatedAt">, now = Date.now(),
+): boolean {
+  if (!Number.isSafeInteger(job.attempts) || job.attempts < 0 || job.attempts >= 8) return false;
+  if (job.attempts === 0) return true;
+  const updated = Date.parse(job.updatedAt);
+  if (!Number.isFinite(updated)) return false;
+  return now >= updated + fleetDocumentRetryDelayMinutes(job.attempts) * 60_000;
+}
+
 async function database(): Promise<SQLite.SQLiteDatabase> {
   if (!dbPromise) {
     dbPromise = SQLite.openDatabaseAsync("meuruca-offline.db").then(async (db) => {
@@ -111,7 +126,7 @@ export async function listFleetDocumentUploadJobs(
     "SELECT * FROM fleet_document_uploads WHERE organization_id=? AND actor_id=? ORDER BY updated_at LIMIT ?",
     organizationId, actorId, Math.min(limit, 100),
   );
-  return rows.map(mapRow);
+  return rows.map(mapRow).filter((job) => isFleetDocumentRetryDue(job));
 }
 
 export async function markFleetDocumentUploadAttempt(
