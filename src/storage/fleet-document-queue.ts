@@ -77,7 +77,7 @@ export async function persistFleetDocumentFile(input: {
   const existing = await FileSystem.getInfoAsync(destination);
   if (existing.exists) await FileSystem.deleteAsync(destination, { idempotent: true });
   await FileSystem.copyAsync({ from: input.sourceUri, to: destination });
-  const copied = await FileSystem.getInfoAsync(destination, { size: true });
+  const copied = await FileSystem.getInfoAsync(destination);
   if (!copied.exists || copied.size !== input.fileSizeBytes) {
     await FileSystem.deleteAsync(destination, { idempotent: true });
     throw new Error("Não foi possível confirmar a cópia permanente do documento.");
