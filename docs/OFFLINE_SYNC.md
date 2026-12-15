@@ -69,3 +69,8 @@ O transporte é injectado para manter os testes independentes da rede. A resolu�
 - Se a cópia existir e tiver o tamanho esperado, o retry individual usa-a directamente. Uma falha de rede mantém a cópia local na fila.
 - A recuperação não cria um novo documento nem altera a referência documental no servidor.
 - A recuperação automática ao detectar reconexão e a validação criptográfica/checksum do conteúdo permanecem pendentes.
+## Coordenação da sincronização da frota e documentos
+- A reconexão e o regresso ao primeiro plano executam primeiro a fila operacional da organização/utilizador.
+- O upload documental só é iniciado quando o lote operacional não reporta falhas, rejeições, operações adiadas/em disputa ou tentativas esgotadas.
+- Esta barreira evita enviar metadados de documentos que dependem de viaturas ou motoristas ainda não confirmados no servidor. É conservadora: uma operação operacional pendente pode adiar documentos não relacionados até a fila ficar resolvida.
+- A coordenação está isolada em `src/storage/fleet-sync-coordinator.ts` e coberta por testes de sucesso, falha, rejeição, backoff/disputa e erro de armazenamento.
