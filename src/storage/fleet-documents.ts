@@ -258,10 +258,12 @@ export async function uploadPendingFleetDocument(
 
 
 export async function synchronizeQueuedFleetDocumentUploads(
-  client: SupabaseClient | null, organizationId: string, actorId: string, limit = 10,
+  client: SupabaseClient | null, organizationId: string, actorId: string, limit = 10, force = false,
 ): Promise<{ scanned: number; uploaded: number; failed: number }> {
   if (!client) throw new Error("A ligação ao servidor não está disponível.");
-  const jobs = await listFleetDocumentUploadJobs(organizationId, actorId, limit);
+  const jobs = force
+    ? await listAllFleetDocumentUploadJobs(organizationId, actorId, limit)
+    : await listFleetDocumentUploadJobs(organizationId, actorId, limit);
   const result = { scanned: jobs.length, uploaded: 0, failed: 0 };
   for (const job of jobs) {
     try {
