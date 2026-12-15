@@ -129,6 +129,19 @@ describe("fleet domain validation", () => {
       amount: Number.MAX_SAFE_INTEGER, description: "Combustível",
     })).toThrow();
     expect(() => validateFinancialAttributionInput({
+      recordType: "income", purposeCode: "trip_income", sourceType: "payment",
+      paymentTransactionId: "   ", amount: 100, description: "Receita da viagem",
+    })).toThrow();
+    expect(() => validateFinancialAttributionInput({
+      recordType: "income", purposeCode: "trip_income", sourceType: "payment",
+      paymentTransactionId: "not-a-uuid", amount: 100, description: "Receita da viagem",
+    })).toThrow();
+    expect(() => validateFinancialAttributionInput({
+      recordType: "income", purposeCode: "trip_income", sourceType: "payment",
+      paymentTransactionId: "cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd",
+      amount: 100, description: "Receita da viagem",
+    })).not.toThrow();
+    expect(() => validateFinancialAttributionInput({
       recordType: "expense", purposeCode: "fuel_expense", sourceType: "cash",
       amount: 100.25, description: "Combustível",
     })).not.toThrow();
