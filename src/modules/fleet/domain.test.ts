@@ -120,6 +120,18 @@ describe("fleet domain validation", () => {
       recordType: "expense", purposeCode: "fuel_expense", sourceType: "manual",
       amount: 0, description: "Combustível",
     })).toThrow();
+    expect(() => validateFinancialAttributionInput({
+      recordType: "expense", purposeCode: "fuel_expense", sourceType: "cash",
+      amount: 100.123, description: "Combustível",
+    })).toThrow();
+    expect(() => validateFinancialAttributionInput({
+      recordType: "expense", purposeCode: "fuel_expense", sourceType: "cash",
+      amount: Number.MAX_SAFE_INTEGER, description: "Combustível",
+    })).toThrow();
+    expect(() => validateFinancialAttributionInput({
+      recordType: "expense", purposeCode: "fuel_expense", sourceType: "cash",
+      amount: 100.25, description: "Combustível",
+    })).not.toThrow();
   });
 
   it("keeps income and expense purposes separate", () => {
