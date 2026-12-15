@@ -311,21 +311,13 @@ export default function FleetScreen() {
   };
 
   const retryFleetDocument = (document: FleetDocument) => runSave(async () => {
-    if (!supabase || !organizationId) throw new Error("A sessão ou organização não está disponível.");
-    const picked = await DocumentPicker.getDocumentAsync({
-      type: ["application/pdf","image/jpeg","image/png","image/webp"],
-      copyToCacheDirectory: true,
-      multiple: false,
-    });
-    if (picked.canceled) return "Selecção de ficheiro cancelada.";
-    const asset = picked.assets?.[0];
-    if (!asset) throw new Error("Não foi possível obter o ficheiro seleccionado.");
-    await uploadPendingFleetDocument(supabase, document, {
-      uri: asset.uri, name: asset.name, mimeType: asset.mimeType, size: asset.size,
-    });
+    if (!supabase || !organizationId || !userId) throw new Error("A sessão ou organização não está disponível.");
+    const result = await synchronizeQueuedFleetDocumentUploads(supabase, organizationId, userId, 100);
     setFleetDocuments(await listFleetDocuments(supabase, organizationId, {}, userId));
-    return "Documento carregado e confirmado: " + document.file_name + ".";
-  }, "Documento carregado com sucesso.");
+    if (result.uploaded > 0) return "Sincronização concluída. " + result.uploaded + " documento(s) confirmado(s).";
+    if (result.failed > 0) return "O documento continua guardado neste dispositivo. A sincronização será repetida quando a ligação estiver disponível.";
+    throw new Error("Não foi encontrada uma cópia local recuperável. Volte a seleccionar o ficheiro para o carregar.");
+  }, "Sincronização de documentos concluída.");
 
   const saveIncident = () => runSave(async () => {
     if (!supabase || !organizationId || !userId || !incidentVehicleId) throw new Error("Seleccione a viatura e confirme a sessão.");
@@ -783,6 +775,7 @@ export default function FleetScreen() {
             {saving ? <ActivityIndicator color="#FFF" /> : <Text style={s.primaryText}>Seleccionar e carregar ficheiro</Text>}
           </Pressable>
           {documentLoadError ? <Text accessibilityRole="alert" style={s.message}>{documentLoadError}</Text> : null}
+          <Pressable style={s.secondary} onPress={() => runSave(async () => { if (!supabase || !organizationId || !userId) throw new Error("A sessão não está disponível."); const result = await synchronizeQueuedFleetDocumentUploads(supabase, organizationId, userId, 100); setFleetDocuments(await listFleetDocuments(supabase, organizationId, {}, userId)); return `Sincronização: ${result.uploaded} concluído(s), ${result.failed} pendente(s).`; }, "Sincronização concluída.")} disabled={saving}><Text style={s.secondaryText}>Sincronizar documentos pendentes</Text></Pressable>
           <Text style={s.sectionTitle}>Documentos registados ({fleetDocuments.length})</Text>
           {fleetDocuments.filter((item) => item.entity_type === documentEntityType && (documentEntityType === "vehicle" ? item.vehicle_id === documentEntityId : item.driver_id === documentEntityId)).map((document) => {
             const expiry = classifyFleetDocumentExpiry(document.expires_on, localDateKey(new Date().toISOString()));
