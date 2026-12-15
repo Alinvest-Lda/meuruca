@@ -19,10 +19,9 @@ export function isFleetDocumentRetryDue(
   return now >= updatedAt + fleetDocumentRetryDelayMinutes(job.attempts) * 60_000;
 }
 
-
 function normalizeRecoveryFileName(value: string): string {
   const base = value.split(/[\\/]/).pop()?.trim() || "documento";
-  return base.normalize("NFKC").replace(/[^a-zA-Z0-9._-]+/g, "_").replace(/^\.+/, "");
+  return base.normalize("NFKC").replace(/[^a-zA-Z0-9._-]+/g, "_").replace(/^\\.+/, "").toLowerCase();
 }
 
 export function matchesFleetDocumentRecovery(input: {
@@ -31,7 +30,7 @@ export function matchesFleetDocumentRecovery(input: {
 }): boolean {
   return Boolean(input.expectedName && input.expectedContentType)
     && Number.isSafeInteger(input.expectedSizeBytes) && input.expectedSizeBytes > 0
-    && normalizeRecoveryFileName(input.selectedName) === input.expectedName
+    && normalizeRecoveryFileName(input.selectedName) === normalizeRecoveryFileName(input.expectedName)
     && input.selectedContentType.toLowerCase() === input.expectedContentType.toLowerCase()
     && input.selectedSizeBytes === input.expectedSizeBytes;
 }
