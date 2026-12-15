@@ -254,26 +254,33 @@ export default function FleetScreen() {
 
   useEffect(() => {
     const client = supabase;
-    if (tab !== "documents" || !client || !organizationId || !userId) return;
+    if (!client || !organizationId || !userId) return;
     let active = true;
     let refreshing = false;
     let wasOnline = false;
-    const refreshDocuments = async () => {
+    const synchronizePendingWork = async () => {
       if (!active || refreshing) return;
       refreshing = true;
       try {
-        // Create/sync operations first: document metadata may reference a
-        // vehicle or driver that is still waiting in the general offline queue.
+        // Sync parent entities before documents, because queued document
+        // metadata may reference a vehicle or driver created offline.
         try {
           await synchronizeOfflineQueue(
             organizationId, userId, createSupabaseOfflineSyncTransport(client, userId), { limit: 20 },
           );
-        } catch { /* Keep cached documents visible; queued operations remain recoverable. */ }
-        await synchronizeQueuedFleetDocumentUploads(client, organizationId, userId, 10);
-        const rows = await listFleetDocuments(client, organizationId, {}, userId);
-        if (active) { setFleetDocuments(rows); setDocumentLoadError(""); }
+        } catch { /* Keep pending work recoverable and continue refreshing local state. */ }
+        if (!active) return;
+        const counts = await getOfflineQueueCounts(organizationId, userId);
+        if (active) setQueueCounts(counts);
+        if (tab === "documents") {
+          await synchronizeQueuedFleetDocumentUploads(client, organizationId, userId, 10);
+          const rows = await listFleetDocuments(client, organizationId, {}, userId);
+          if (active) { setFleetDocuments(rows); setDocumentLoadError(""); }
+        }
       } catch (error) {
-        if (active) setDocumentLoadError(error instanceof Error ? error.message : "Não foi possível carregar os documentos.");
+        if (active && tab === "documents") {
+          setDocumentLoadError(error instanceof Error ? error.message : "Não foi possível sincronizar os documentos.");
+        }
       } finally {
         refreshing = false;
       }
@@ -282,7 +289,7 @@ export default function FleetScreen() {
       try {
         const state = await Network.getNetworkStateAsync();
         wasOnline = state.isConnected === true && state.isInternetReachable !== false;
-        if (wasOnline) void refreshDocuments();
+        if (wasOnline) void synchronizePendingWork();
       } catch { wasOnline = false; }
     };
     void checkInitialNetwork();
@@ -290,10 +297,10 @@ export default function FleetScreen() {
       const online = state.isConnected === true && state.isInternetReachable !== false;
       const reconnected = online && !wasOnline;
       wasOnline = online;
-      if (reconnected && active) void refreshDocuments();
+      if (reconnected && active) void synchronizePendingWork();
     });
     const appStateSubscription = AppState.addEventListener("change", (state) => {
-      if (state === "active" && active) void refreshDocuments();
+      if (state === "active" && active) void synchronizePendingWork();
     });
     return () => {
       active = false;
