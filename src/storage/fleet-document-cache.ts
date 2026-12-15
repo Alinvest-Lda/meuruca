@@ -32,14 +32,19 @@ export async function cacheFleetDocuments(
   if (!organizationId.trim() || !actorId.trim()) throw new Error("Organização e utilizador são obrigatórios.");
   const db = await database();
   await db.withTransactionAsync(async () => {
+    // This function receives a complete, RLS-filtered organization snapshot.
+    // Replace it atomically so remotely deleted documents cannot survive offline.
+    await db.runAsync(
+      "DELETE FROM fleet_document_cache WHERE organization_id=? AND actor_id=?",
+      organizationId, actorId,
+    );
+    const cachedAt = new Date().toISOString();
     for (const document of documents) {
       if (document.organization_id !== organizationId) continue;
       await db.runAsync(
         `INSERT INTO fleet_document_cache(document_id,organization_id,actor_id,document_json,cached_at)
-         VALUES(?,?,?,?,?)
-         ON CONFLICT(document_id,organization_id,actor_id) DO UPDATE SET
-           document_json=excluded.document_json,cached_at=excluded.cached_at`,
-        document.id, organizationId, actorId, JSON.stringify(document), new Date().toISOString(),
+         VALUES(?,?,?,?,?)`,
+        document.id, organizationId, actorId, JSON.stringify(document), cachedAt,
       );
     }
   });
