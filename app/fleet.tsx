@@ -312,7 +312,7 @@ export default function FleetScreen() {
 
   const retryFleetDocument = (document: FleetDocument) => runSave(async () => {
     if (!supabase || !organizationId || !userId) throw new Error("A sessão ou organização não está disponível.");
-    const result = await synchronizeQueuedFleetDocumentUploads(supabase, organizationId, userId, 100);
+    const result = await synchronizeQueuedFleetDocumentUploads(supabase, organizationId, userId, 100, true);
     setFleetDocuments(await listFleetDocuments(supabase, organizationId, {}, userId));
     if (result.uploaded > 0) return "Sincronização concluída. " + result.uploaded + " documento(s) confirmado(s), incluindo os pendentes de " + document.file_name + " se aplicável.";
     if (result.failed > 0) return "O documento continua guardado neste dispositivo. A sincronização será repetida quando a ligação estiver disponível.";
