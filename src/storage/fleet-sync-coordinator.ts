@@ -24,10 +24,13 @@ export async function synchronizeFleetPendingWork<TCounts>(
 ): Promise<FleetPendingSyncResult<TCounts>> {
   const operationSync = await dependencies.synchronizeOperations();
   const queueCounts = await dependencies.getQueueCounts();
+  const accounted = operationSync.synced + operationSync.failed + operationSync.rejected
+    + operationSync.skipped + operationSync.exhausted;
   const hasUnresolvedOperations = operationSync.failed > 0
     || operationSync.rejected > 0
     || operationSync.skipped > 0
-    || operationSync.exhausted > 0;
+    || operationSync.exhausted > 0
+    || accounted < operationSync.scanned;
 
   let documentsSynced = false;
   if (dependencies.includeDocuments && dependencies.synchronizeDocuments && !hasUnresolvedOperations) {
