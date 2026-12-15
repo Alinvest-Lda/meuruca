@@ -59,3 +59,13 @@ O transporte é injectado para manter os testes independentes da rede. A resolu�
 - O cache contém metadados, não os binários; abrir/transferir o ficheiro continua a exigir conectividade e URL assinado.
 - Os registos remotos prevalecem sobre cache antigo; uploads pendentes não substituem registos remotos.
 - A sincronização de documentos continua dependente de as entidades referenciadas já existirem no servidor. O executor global de operações deve correr antes do upload dos documentos; a fila de documentos não cria nem sincroniza viaturas/motoristas por si só.
+
+
+## Integridade e recuperação de ficheiros documentais (M2)
+- O binário pendente é copiado para a pasta privada e persistente da aplicação antes de qualquer tentativa remota; a fila SQLite conserva URI, tamanho, MIME type, nome e metadados idempotentes.
+- Antes de uma recuperação manual, a aplicação verifica se a cópia privada ainda existe e se o tamanho corresponde ao registado.
+- Se a cópia estiver ausente ou com tamanho divergente, o utilizador pode seleccionar novamente o ficheiro. A recuperação exige o mesmo nome, formato e tamanho, preserva o UUID e os metadados originais e repõe o contador de tentativas.
+- O ficheiro recuperado passa novamente pela validação de tamanho e tipo durante o upload. A verificação de tamanho não prova igualdade binária; a confirmação final depende da validação do conteúdo e do servidor.
+- Se a cópia existir e tiver o tamanho esperado, o retry individual usa-a directamente. Uma falha de rede mantém a cópia local na fila.
+- A recuperação não cria um novo documento nem altera a referência documental no servidor.
+- A recuperação automática ao detectar reconexão e a validação criptográfica/checksum do conteúdo permanecem pendentes.
