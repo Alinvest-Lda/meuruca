@@ -116,7 +116,10 @@ export async function listFleetDocuments(
     if (error) remoteError = error;
     else {
       remoteRows = (data ?? []) as FleetDocument[];
-      if (actorId) {
+      // Only a complete organization-wide result is a safe cache snapshot.
+      // A successful full refresh also removes rows deleted remotely, preventing
+      // stale documents from reappearing when the device goes offline later.
+      if (actorId && !filter.vehicleId && !filter.driverId) {
         try { await cacheFleetDocuments(organizationId, actorId, remoteRows); }
         catch { /* A cache failure must not hide authoritative online results. */ }
       }
