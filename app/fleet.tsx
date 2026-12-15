@@ -257,7 +257,7 @@ export default function FleetScreen() {
       try {
         // Recover persisted binary uploads whenever the document workspace opens.
         await synchronizeQueuedFleetDocumentUploads(supabase, organizationId, userId, 10);
-        const rows = await listFleetDocuments(supabase, organizationId);
+        const rows = await listFleetDocuments(supabase, organizationId, {}, userId);
         if (active) { setFleetDocuments(rows); setDocumentLoadError(""); }
       } catch (error) {
         if (active) setDocumentLoadError(error instanceof Error ? error.message : "Não foi possível carregar os documentos.");
@@ -293,13 +293,15 @@ export default function FleetScreen() {
     try {
       created = await createFleetDocument(supabase, { organizationId, entityType: documentEntityType, entityId: documentEntityId, documentType, documentNumber, issuedOn: documentIssuedOn, expiresOn: documentExpiresOn, notes: documentNotes, file: { uri: asset.uri, name: asset.name, mimeType: asset.mimeType, size: asset.size } });
     } catch (error) {
-      try { setFleetDocuments(await listFleetDocuments(supabase, organizationId)); } catch { /* Preserve the original upload error. */ }
+      try { setFleetDocuments(await listFleetDocuments(supabase, organizationId, {}, userId)); } catch { /* Preserve the original upload error. */ }
       throw error;
     }
     setDocumentNumber(""); setDocumentIssuedOn(""); setDocumentExpiresOn(""); setDocumentNotes("");
     let refreshMessage = "";
-    try { setFleetDocuments(await listFleetDocuments(supabase, organizationId)); } catch { refreshMessage = " Actualize a lista para confirmar os metadados."; }
-    return "Documento carregado e confirmado: " + created.file_name + "." + refreshMessage;
+    try { setFleetDocuments(await listFleetDocuments(supabase, organizationId, {}, userId)); } catch { refreshMessage = " Actualize a lista para confirmar os metadados."; }
+    return created.upload_status === "available"
+      ? "Documento carregado e confirmado: " + created.file_name + "." + refreshMessage
+      : "Documento guardado neste dispositivo e pendente de sincronização: " + created.file_name + ". Será enviado quando a ligação estiver disponível." + refreshMessage;
   }, "Documento carregado com sucesso.");
 
   const openFleetDocument = async (document: FleetDocument) => {
@@ -321,7 +323,7 @@ export default function FleetScreen() {
     await uploadPendingFleetDocument(supabase, document, {
       uri: asset.uri, name: asset.name, mimeType: asset.mimeType, size: asset.size,
     });
-    setFleetDocuments(await listFleetDocuments(supabase, organizationId));
+    setFleetDocuments(await listFleetDocuments(supabase, organizationId, {}, userId));
     return "Documento carregado e confirmado: " + document.file_name + ".";
   }, "Documento carregado com sucesso.");
 
