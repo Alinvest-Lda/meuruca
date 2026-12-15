@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { completeFleetDocumentUpload, listFleetDocumentUploadJobs, markFleetDocumentUploadAttempt, persistFleetDocumentFile } from "./fleet-document-queue";
 
 export const FLEET_DOCUMENT_BUCKET = "fleet-documents";
 export const FLEET_DOCUMENT_MAX_BYTES = 15 * 1024 * 1024;
@@ -159,7 +160,21 @@ export async function createFleetDocument(
   if (error) throw error;
   if (!data) throw new Error("Não foi possível registar os metadados do documento.");
   const document = data as FleetDocument;
-  await uploadPendingFleetDocument(client, document, preparedFile);
+  const durable = await persistFleetDocumentFile({
+    documentId: document.id, organizationId: document.organization_id, actorId: auth.user.id,
+    sourceUri: preparedFile.uri, fileName: document.file_name, contentType: document.content_type,
+    fileSizeBytes: document.file_size_bytes,
+  });
+  try {
+    await uploadPendingFleetDocument(client, document, {
+      uri: durable.localUri, name: durable.fileName, mimeType: durable.contentType, size: durable.fileSizeBytes,
+    });
+    await completeFleetDocumentUpload(document.id, document.organization_id, auth.user.id);
+  } catch (error) {
+    await markFleetDocumentUploadAttempt(document.id, document.organization_id, auth.user.id,
+      error instanceof Error ? error.message : "Falha no carregamento do documento.");
+    throw error;
+  }
   return { ...document, upload_status: "available" };
 }
 
@@ -193,6 +208,46 @@ export async function uploadPendingFleetDocument(
     .maybeSingle();
   if (updateError) throw updateError;
   if (!updated) throw new Error("O ficheiro foi carregado, mas o registo não pôde ser confirmado. Actualize a lista.");
+}
+
+
+export async function synchronizeQueuedFleetDocumentUploads(
+  client: SupabaseClient, organizationId: string, actorId: string, limit = 10,
+): Promise<{ scanned: number; uploaded: number; failed: number }> {
+  const jobs = await listFleetDocumentUploadJobs(organizationId, actorId, limit);
+  const result = { scanned: jobs.length, uploaded: 0, failed: 0 };
+  for (const job of jobs) {
+    try {
+      const { data, error } = await client.from("fleet_documents").select("*")
+        .eq("id", job.documentId).eq("organization_id", organizationId)
+        .eq("uploaded_by", actorId).eq("upload_status", "pending").maybeSingle();
+      if (error) throw error;
+      if (!data) {
+        // The server may already have confirmed the upload before the app closed.
+        const { data: completed, error: lookupError } = await client.from("fleet_documents")
+          .select("id").eq("id", job.documentId).eq("organization_id", organizationId)
+          .eq("uploaded_by", actorId).eq("upload_status", "available").maybeSingle();
+        if (lookupError) throw lookupError;
+        if (completed) {
+          await completeFleetDocumentUpload(job.documentId, organizationId, actorId);
+          result.uploaded += 1;
+          continue;
+        }
+        throw new Error("O registo pendente não está disponível para este utilizador.");
+      }
+      const document = data as FleetDocument;
+      await uploadPendingFleetDocument(client, document, {
+        uri: job.localUri, name: job.fileName, mimeType: job.contentType, size: job.fileSizeBytes,
+      });
+      await completeFleetDocumentUpload(job.documentId, organizationId, actorId);
+      result.uploaded += 1;
+    } catch (error) {
+      await markFleetDocumentUploadAttempt(job.documentId, organizationId, actorId,
+        error instanceof Error ? error.message : "Falha desconhecida no envio.");
+      result.failed += 1;
+    }
+  }
+  return result;
 }
 
 export async function createFleetDocumentSignedUrl(
