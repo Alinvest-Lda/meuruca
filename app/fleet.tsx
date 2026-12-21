@@ -268,6 +268,8 @@ export default function FleetScreen() {
             organizationId, userId, createSupabaseOfflineSyncTransport(client, userId), { limit: 20 },
           ),
           getQueueCounts: () => getOfflineQueueCounts(organizationId, userId),
+          hasUnresolvedQueue: (counts) => counts.pending > 0 || counts.processing > 0
+            || counts.failed > 0 || counts.rejected > 0,
           includeDocuments: tab === "documents",
           synchronizeDocuments: async () => {
             await synchronizeQueuedFleetDocumentUploads(client, organizationId, userId, 10);
