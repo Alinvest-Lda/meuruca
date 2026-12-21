@@ -106,6 +106,8 @@ export default function FleetScreen() {
   const [queueCounts, setQueueCounts] = useState({ pending: 0, processing: 0, synced: 0, failed: 0, rejected: 0, unassigned: 0 });
   const [showAssignmentHistory, setShowAssignmentHistory] = useState(false);
   const synchronizationInProgress = useRef(false);
+  const synchronizationRequestedAgain = useRef(false);
+  const latestSynchronizationRequest = useRef<(() => Promise<void>) | null>(null);
 
   const [registration, setRegistration] = useState("");
   const [make, setMake] = useState("");
@@ -262,7 +264,11 @@ export default function FleetScreen() {
     const synchronizePendingWork = async () => {
       // This lock survives effect cleanup/recreation (for example, tab changes),
       // preventing two app-level sync cycles from overlapping.
-      if (!active || synchronizationInProgress.current) return;
+      if (!active) return;
+      if (synchronizationInProgress.current) {
+        synchronizationRequestedAgain.current = true;
+        return;
+      }
       synchronizationInProgress.current = true;
       try {
         const result = await synchronizeFleetPendingWork({
@@ -286,8 +292,14 @@ export default function FleetScreen() {
         }
       } finally {
         synchronizationInProgress.current = false;
+        if (synchronizationRequestedAgain.current) {
+          synchronizationRequestedAgain.current = false;
+          const latestRequest = latestSynchronizationRequest.current;
+          if (latestRequest) void latestRequest();
+        }
       }
     };
+    latestSynchronizationRequest.current = synchronizePendingWork;
     const checkInitialNetwork = async () => {
       try {
         const state = await Network.getNetworkStateAsync();
@@ -307,6 +319,9 @@ export default function FleetScreen() {
     });
     return () => {
       active = false;
+      if (latestSynchronizationRequest.current === synchronizePendingWork) {
+        latestSynchronizationRequest.current = null;
+      }
       networkSubscription.remove();
       appStateSubscription.remove();
     };
