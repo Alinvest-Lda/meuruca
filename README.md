@@ -14,11 +14,20 @@ Gerir veículos e actividades de transporte, delivery, aluguer e serviços priva
 - Integração M-Pesa C2B para cobranças e B2C para desembolsos, executada exclusivamente no backend.
 - Nenhuma operação financeira é considerada concluída sem confirmação verificável do fornecedor de pagamentos.
 - Deploys apenas em marcos aprovados.
+- Nenhum deploy, migration de produção, cobrança ou desembolso real sem autorização explícita.
 
 ## Metodologia
 
-O desenvolvimento é organizado por milestones. Consultar [PLANO_DE_MILESTONES.md](./docs/PLANO_DE_MILESTONES.md) e [ARCHITECTURE.md](./docs/ARCHITECTURE.md).
+O desenvolvimento é organizado por milestones. M2 (operações e gestão da frota), M3 (gestão financeira, contratos e pagamentos) e M4 (sincronização, automação e inteligência) são desenvolvidos por blocos funcionais integrados. M1 é o fecho transversal final, não a primeira fase de construção.
 
-## Estado actual
+Consultar:
+- [Plano de milestones](./docs/PLANO_DE_MILESTONES.md)
+- [Arquitectura](./docs/ARCHITECTURE.md)
+- [Matriz de aceitação E2E](./docs/E2E_ACCEPTANCE_MATRIX.md)
+- [Directivas de execução](./AGENTS.md)
 
-Repositório inicializado. M1 — Fundação da plataforma — em preparação.
+## Estado de desenvolvimento
+
+O repositório contém implementação funcional em evolução nos domínios de operações, armazenamento offline, sincronização documental e fundações financeiras. A integração contínua cobre TypeScript, testes automatizados, build Web e validações SQL/RLS em ambiente descartável.
+
+A validação Android em dispositivo/emulador e a aceitação E2E transversal continuam a ser evidências próprias; não devem ser inferidas a partir do build Web ou do CI.
