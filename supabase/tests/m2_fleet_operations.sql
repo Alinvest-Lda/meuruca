@@ -1,5 +1,5 @@
 -- M2 fleet operations and financial attribution smoke test.
--- Prerequisite: migrations through 20261208000700_m2_fleet_operations_foundation.sql.
+-- Prerequisites: M1 migrations through 20261208001200 and M2 migration 20261208001300.
 -- Run only on a disposable development database; every change is rolled back.
 
 begin;
@@ -16,10 +16,16 @@ values ('88888888-8888-4888-8888-888888888888','authenticated','authenticated',
         '{"provider":"email","providers":["email"]}'::jsonb,
         '{"full_name":"M2 Fleet Driver"}'::jsonb,now(),now());
 
+insert into auth.users (id,aud,role,email,raw_app_meta_data,raw_user_meta_data,created_at,updated_at)
+values ('66666666-6666-4666-8666-666666666666','authenticated','authenticated',
+        'm2-fleet-foreign-owner@meuruca.invalid',
+        '{"provider":"email","providers":["email"]}'::jsonb,
+        '{"full_name":"M2 Foreign Tenant Owner"}'::jsonb,now(),now());
+
 insert into public.organizations(id,name,owner_user_id)
 values
 ('cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd','M2 Fleet Test Org','77777777-7777-4777-8777-777777777777'),
-('dededede-dede-4ede-8ede-dededededede','M2 Fleet Foreign Org','77777777-7777-4777-8777-777777777777');
+('dededede-dede-4ede-8ede-dededededede','M2 Fleet Foreign Org','66666666-6666-4666-8666-666666666666');
 
 insert into public.fleet_vehicles(
   id,organization_id,registration_number,make,model,vehicle_type,ownership_type
@@ -68,22 +74,106 @@ values ('cdcd0000-0002-4000-8000-000000000002',
         'cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd',
         '88888888-8888-4888-8888-888888888888','Segundo Motorista');
 
-do $m2$
+insert into public.fleet_vehicle_assignments(
+  organization_id,vehicle_id,driver_id,started_at,status
+) values (
+  'cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd',
+  'cdcd0000-0001-4000-8000-000000000002',
+  'cdcd0000-0002-4000-8000-000000000002',
+  now(),'active'
+);
+
+-- Assignment closure is a one-way, auditable history transition.
+do $assignment$
+declare
+  v_assignment_id uuid;
+  v_rejected boolean := false;
+begin
+  insert into public.fleet_vehicles(
+    id,organization_id,registration_number,vehicle_type,ownership_type
+  ) values (
+    'cdcd0000-0001-4000-8000-000000000099',
+    'cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd',
+    'M2-TEMP-99','car','owned'
+  );
+  insert into public.fleet_drivers(
+    id,organization_id,full_name
+  ) values (
+    'cdcd0000-0002-4000-8000-000000000099',
+    'cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd',
+    'Motorista temporário de teste'
+  );
+  insert into public.fleet_vehicle_assignments(
+    organization_id,vehicle_id,driver_id,started_at,status
+  ) values (
+    'cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd',
+    'cdcd0000-0001-4000-8000-000000000099',
+    'cdcd0000-0002-4000-8000-000000000099',
+    now(),'active'
+  ) returning id into v_assignment_id;
+
+  update public.fleet_vehicle_assignments
+  set status='closed',ended_at=now()
+  where id=v_assignment_id;
+
+  begin
+    update public.fleet_vehicle_assignments
+    set status='active',ended_at=null
+    where id=v_assignment_id;
+  exception when others then
+    v_rejected := true;
+  end;
+  if not v_rejected then
+    raise exception 'Closed assignment was reactivated';
+  end if;
+
+  delete from public.fleet_vehicle_assignments where id=v_assignment_id;
+  delete from public.fleet_drivers where id='cdcd0000-0002-4000-8000-000000000099';
+  delete from public.fleet_vehicles where id='cdcd0000-0001-4000-8000-000000000099';
+end
+$assignment$;
+
+-- Activity lifecycle: valid transitions receive timestamps and closed rows cannot be rewritten.
+insert into public.fleet_activities(
+  id,organization_id,vehicle_id,driver_id,activity_type,status,origin_label
+) values (
+  'cdcd0000-0003-4000-8000-000000000002',
+  'cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd',
+  'cdcd0000-0001-4000-8000-000000000001',
+  'cdcd0000-0002-4000-8000-000000000001',
+  'trip','planned','Parque'
+);
+
+update public.fleet_activities
+set status='in_progress'
+where id='cdcd0000-0003-4000-8000-000000000002';
+
+update public.fleet_activities
+set status='completed',odometer_start=12000,odometer_end=12025
+where id='cdcd0000-0003-4000-8000-000000000002';
+
+do $activity_lifecycle$
 declare v_rejected boolean := false;
 begin
+  if not exists (
+    select 1 from public.fleet_activities
+    where id='cdcd0000-0003-4000-8000-000000000002'
+      and status='completed' and started_at is not null and completed_at is not null
+  ) then
+    raise exception 'Activity transition timestamps were not persisted';
+  end if;
+
   begin
-    insert into public.fleet_vehicle_assignments(
-      organization_id,vehicle_id,driver_id,started_at,status
-    ) values (
-      'cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd',
-      'cdcd0000-0001-4000-8000-000000000001',
-      'cdcd0000-0002-4000-8000-000000000002',
-      now(),'active'
-    );
+    update public.fleet_activities
+    set status='cancelled'
+    where id='cdcd0000-0003-4000-8000-000000000002';
   exception when others then v_rejected := true;
   end;
-  if not v_rejected then raise exception 'Second active driver was assigned to the same vehicle'; end if;
-end $m2$;
+  if not v_rejected then
+    raise exception 'Completed activity was modified';
+  end if;
+end
+$activity_lifecycle$;
 
 insert into public.fleet_activities(
   id,organization_id,vehicle_id,driver_id,activity_type,status,
@@ -142,7 +232,17 @@ begin
 
   select * into v_event
   from public.apply_payment_provider_event(
-    'mpesa','evt-m2-fleet-trip','M2-FLEET-TRIP-001',
+    'mpesa','evt-m2-fleet-trip-pending','M2-FLEET-TRIP-001',
+    'SIM-M2-FLEET-TRIP','pending',650,'EXT-M2-FLEET-TRIP',null
+  );
+
+  if v_event.payment_status <> 'pending' then
+    raise exception 'Fleet trip payment did not enter pending';
+  end if;
+
+  select * into v_event
+  from public.apply_payment_provider_event(
+    'mpesa','evt-m2-fleet-trip-success','M2-FLEET-TRIP-001',
     'SIM-M2-FLEET-TRIP','succeeded',650,'EXT-M2-FLEET-TRIP',null
   );
 
@@ -290,8 +390,56 @@ begin
   if v_count <> 2 then
     raise exception 'Active subscription should expose the two tenant vehicles; got %',v_count;
   end if;
+
+  -- A tenant-wide query must silently exclude another organization's rows,
+  -- including when that foreign organization has no active subscription.
+  select count(*) into v_count from public.fleet_vehicles;
+  if v_count <> 2 then
+    raise exception 'RLS must hide foreign-organization vehicles without raising; visible rows: %',v_count;
+  end if;
 end
 $gate$;
+
+-- Drivers see only their own profile and currently assigned vehicle; they
+-- cannot manage fleet records or view organization financial attributions.
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','88888888-8888-4888-8888-888888888888',true);
+select set_config('request.jwt.claim.role','authenticated',true);
+
+do $driver$
+declare
+  v_vehicles integer;
+  v_drivers integer;
+  v_assignments integer;
+  v_financial integer;
+  v_write_rejected boolean := false;
+begin
+  select count(*) into v_vehicles from public.fleet_vehicles;
+  select count(*) into v_drivers from public.fleet_drivers;
+  select count(*) into v_assignments from public.fleet_vehicle_assignments;
+  select count(*) into v_financial from public.fleet_financial_attributions;
+  if v_vehicles <> 1 or v_drivers <> 1 or v_assignments <> 1 then
+    raise exception 'Driver scope mismatch: vehicles %, drivers %, assignments %',
+      v_vehicles,v_drivers,v_assignments;
+  end if;
+  if v_financial <> 0 then
+    raise exception 'Driver must not read financial attributions; got %',v_financial;
+  end if;
+  begin
+    insert into public.fleet_vehicles(
+      organization_id,registration_number,vehicle_type,ownership_type
+    ) values (
+      'cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd','DRIVER-WRITE-001','car','owned'
+    );
+  exception when insufficient_privilege then
+    v_write_rejected := true;
+  end;
+  if not v_write_rejected then
+    raise exception 'Driver must not create fleet vehicles';
+  end if;
+end
+$driver$;
 
 -- A suspended subscription blocks fleet access but leaves billing available.
 reset role;
