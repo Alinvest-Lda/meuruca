@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator, AppState, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from "react-native";
@@ -105,6 +105,7 @@ export default function FleetScreen() {
   const [message, setMessage] = useState("");
   const [queueCounts, setQueueCounts] = useState({ pending: 0, processing: 0, synced: 0, failed: 0, rejected: 0, unassigned: 0 });
   const [showAssignmentHistory, setShowAssignmentHistory] = useState(false);
+  const synchronizationInProgress = useRef(false);
 
   const [registration, setRegistration] = useState("");
   const [make, setMake] = useState("");
@@ -257,11 +258,12 @@ export default function FleetScreen() {
     const client = supabase;
     if (!client || !organizationId || !userId) return;
     let active = true;
-    let refreshing = false;
     let wasOnline = false;
     const synchronizePendingWork = async () => {
-      if (!active || refreshing) return;
-      refreshing = true;
+      // This lock survives effect cleanup/recreation (for example, tab changes),
+      // preventing two app-level sync cycles from overlapping.
+      if (!active || synchronizationInProgress.current) return;
+      synchronizationInProgress.current = true;
       try {
         const result = await synchronizeFleetPendingWork({
           synchronizeOperations: () => synchronizeOfflineQueue(
@@ -283,7 +285,7 @@ export default function FleetScreen() {
           setDocumentLoadError(error instanceof Error ? error.message : "Não foi possível sincronizar os documentos.");
         }
       } finally {
-        refreshing = false;
+        synchronizationInProgress.current = false;
       }
     };
     const checkInitialNetwork = async () => {
