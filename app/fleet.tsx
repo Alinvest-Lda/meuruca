@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator, AppState, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from "react-native";
@@ -105,6 +105,9 @@ export default function FleetScreen() {
   const [message, setMessage] = useState("");
   const [queueCounts, setQueueCounts] = useState({ pending: 0, processing: 0, synced: 0, failed: 0, rejected: 0, unassigned: 0 });
   const [showAssignmentHistory, setShowAssignmentHistory] = useState(false);
+  const synchronizationInProgress = useRef(false);
+  const synchronizationRequestedAgain = useRef(false);
+  const latestSynchronizationRequest = useRef<(() => Promise<void>) | null>(null);
 
   const [registration, setRegistration] = useState("");
   const [make, setMake] = useState("");
@@ -257,17 +260,24 @@ export default function FleetScreen() {
     const client = supabase;
     if (!client || !organizationId || !userId) return;
     let active = true;
-    let refreshing = false;
     let wasOnline = false;
     const synchronizePendingWork = async () => {
-      if (!active || refreshing) return;
-      refreshing = true;
+      // This lock survives effect cleanup/recreation (for example, tab changes),
+      // preventing two app-level sync cycles from overlapping.
+      if (!active) return;
+      if (synchronizationInProgress.current) {
+        synchronizationRequestedAgain.current = true;
+        return;
+      }
+      synchronizationInProgress.current = true;
       try {
         const result = await synchronizeFleetPendingWork({
           synchronizeOperations: () => synchronizeOfflineQueue(
             organizationId, userId, createSupabaseOfflineSyncTransport(client, userId), { limit: 20 },
           ),
           getQueueCounts: () => getOfflineQueueCounts(organizationId, userId),
+          hasUnresolvedQueue: (counts) => counts.pending > 0 || counts.processing > 0
+            || counts.failed > 0 || counts.rejected > 0,
           includeDocuments: tab === "documents",
           synchronizeDocuments: async () => {
             await synchronizeQueuedFleetDocumentUploads(client, organizationId, userId, 10);
@@ -281,9 +291,15 @@ export default function FleetScreen() {
           setDocumentLoadError(error instanceof Error ? error.message : "Não foi possível sincronizar os documentos.");
         }
       } finally {
-        refreshing = false;
+        synchronizationInProgress.current = false;
+        if (synchronizationRequestedAgain.current) {
+          synchronizationRequestedAgain.current = false;
+          const latestRequest = latestSynchronizationRequest.current;
+          if (latestRequest) void latestRequest();
+        }
       }
     };
+    latestSynchronizationRequest.current = synchronizePendingWork;
     const checkInitialNetwork = async () => {
       try {
         const state = await Network.getNetworkStateAsync();
@@ -303,6 +319,9 @@ export default function FleetScreen() {
     });
     return () => {
       active = false;
+      if (latestSynchronizationRequest.current === synchronizePendingWork) {
+        latestSynchronizationRequest.current = null;
+      }
       networkSubscription.remove();
       appStateSubscription.remove();
     };
